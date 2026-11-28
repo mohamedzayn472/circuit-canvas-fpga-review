@@ -1,17 +1,16 @@
 module rtl_module_172 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    input wire [3:0] in_2,
-    input wire [2:0] sel,
-    output reg [3:0] out_0
+    input wire [32-1:0] in_0,
+    input wire [32-1:0] in_1,
+    input wire [32-1:0] in_2,
+    output wire [32-1:0] out_0
 );
 
-    always @(*) begin
-        case(sel)
-            3'd0: out_0 = in_1 | in_0;
-            3'd1: out_0 = in_2 - in_0;
-            default: out_0 = 4'b0; 
-        endcase
-    end
+    wire [32-1:0] tmp_0;
+    wire [32-1:0] tmp_1;
+    wire [32-1:0] tmp_2;
 
+    assign tmp_0 = in_0 + in_2;
+    assign tmp_1 = in_0 >> 1;
+    assign tmp_2 = in_2 + tmp_0;
+    assign out_0 = tmp_2 - in_0;
 endmodule

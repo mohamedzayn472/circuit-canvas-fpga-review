@@ -27,6 +27,8 @@ def compute_permutation_importance(model_path: Path, features_path: Path, labels
         model_data = pickle.load(f)
     
     model = model_data['model']
+    if hasattr(model, 'n_jobs'):
+        model.n_jobs = 1
     feature_columns = model_data['feature_columns']
     logger.info(f"Loaded model from {model_path} with {len(feature_columns)} features.")
     

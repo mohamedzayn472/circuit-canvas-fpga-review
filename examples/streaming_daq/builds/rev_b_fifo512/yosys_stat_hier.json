@@ -1,0 +1,111 @@
+{
+   "creator": "Yosys 0.67+84 (git sha1 e2c27aaaf, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 13.2.1)",
+   "invocation": "stat -json ",
+   "modules": {
+      "\\streaming_daq_top": {
+         "num_wires":         111,
+         "num_wire_bits":     544,
+         "num_pub_wires":     111,
+         "num_pub_wire_bits": 544,
+         "num_ports":         10,
+         "num_port_bits":     27,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         171,
+         "num_submodules":       3,
+         "num_cells_by_type": {
+            "CCU2C": 16,
+            "LUT4": 97,
+            "PFUMX": 8,
+            "TRELLIS_FF": 50,
+            "$paramod$6b677c1dc3a382d166250203b0d96f983d078664\\sync_fifo": 1,
+            "$paramod$aa3d8f7d8b786d2e35b1f30f39b71da5ad8f47f1\\sample_gen": 1,
+            "$paramod$d2377b9b35b35f8787f6c7436ac3bbb403d27476\\daq_consumer": 1
+         }
+      },
+      "$paramod$d2377b9b35b35f8787f6c7436ac3bbb403d27476\\daq_consumer": {
+         "num_wires":         122,
+         "num_wire_bits":     424,
+         "num_pub_wires":     122,
+         "num_pub_wire_bits": 424,
+         "num_ports":         13,
+         "num_port_bits":     136,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         250,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "CCU2C": 63,
+            "LUT4": 32,
+            "PFUMX": 2,
+            "TRELLIS_FF": 153
+         }
+      },
+      "$paramod$6b677c1dc3a382d166250203b0d96f983d078664\\sync_fifo": {
+         "num_wires":         210,
+         "num_wire_bits":     431,
+         "num_pub_wires":     210,
+         "num_pub_wire_bits": 431,
+         "num_ports":         10,
+         "num_port_bits":     49,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         247,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "CCU2C": 19,
+            "DP16KD": 1,
+            "L6MUX21": 21,
+            "LUT4": 99,
+            "PFUMX": 35,
+            "TRELLIS_FF": 72
+         }
+      },
+      "$paramod$aa3d8f7d8b786d2e35b1f30f39b71da5ad8f47f1\\sample_gen": {
+         "num_wires":         37,
+         "num_wire_bits":     104,
+         "num_pub_wires":     37,
+         "num_pub_wire_bits": 104,
+         "num_ports":         8,
+         "num_port_bits":     23,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         68,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "CCU2C": 12,
+            "LUT4": 14,
+            "TRELLIS_FF": 42
+         }
+      }
+   },
+      "design": {
+         "num_wires":         480,
+         "num_wire_bits":     1503,
+         "num_pub_wires":     480,
+         "num_pub_wire_bits": 1503,
+         "num_ports":         41,
+         "num_port_bits":     235,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         736,
+         "num_submodules":       3,
+         "num_cells_by_type": {
+            "CCU2C": 110,
+            "DP16KD": 1,
+            "L6MUX21": 21,
+            "LUT4": 242,
+            "PFUMX": 45,
+            "TRELLIS_FF": 317,
+            "$paramod$6b677c1dc3a382d166250203b0d96f983d078664\\sync_fifo": 1,
+            "$paramod$aa3d8f7d8b786d2e35b1f30f39b71da5ad8f47f1\\sample_gen": 1,
+            "$paramod$d2377b9b35b35f8787f6c7436ac3bbb403d27476\\daq_consumer": 1
+         }
+      }
+}
+

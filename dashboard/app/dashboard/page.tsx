@@ -15,6 +15,7 @@ import {
   Tooltip,
 } from "recharts";
 
+import { FEATURE_CATEGORIES, type FeatureKey } from "@/lib/predict-contract";
 import trainingMetrics from "@/data/training_metrics.json";
 import faithfulnessReport from "@/data/faithfulness_report.json";
 import shapValuesData from "@/data/shap_values.json";
@@ -23,36 +24,67 @@ import ablationDataRaw from "@/data/ablation_study_results.json";
 export default function InteractiveDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
 
-  const totalModules = trainingMetrics.split_sizes.train + trainingMetrics.split_sizes.val + trainingMetrics.split_sizes.test;
+  const trainCount = trainingMetrics.split_sizes.train;
+  const valCount = trainingMetrics.split_sizes.val;
+  const testCount = trainingMetrics.split_sizes.test;
+  const totalModules = trainCount + valCount + testCount;
 
   const kpis = [
-    { label: "RTL MODULES", value: totalModules, description: "TRAINING SAMPLES" },
-    { label: "FEATURES ANALYZED", value: trainingMetrics.num_features, description: "INPUT DIMENSIONS" },
-    { label: "TEST R² SCORE", value: trainingMetrics.metrics.test.r2, description: "MODEL ACCURACY", decimals: 4 },
-    { label: "FAITHFULNESS", value: faithfulnessReport.faithfulness_score, description: "SHAP FIDELITY", decimals: 4 },
+    {
+      label: "TRAINING / TOTAL SPLIT",
+      value: `${trainCount} / ${totalModules}`,
+      description: `${trainCount} train · ${valCount} val · ${testCount} test`,
+    },
+    {
+      label: "MANIFEST FEATURES",
+      value: trainingMetrics.num_features,
+      description: "EXACT SCHEMA DIMENSIONS",
+    },
+    {
+      label: "SYNTHETIC HELD-OUT R²",
+      value: trainingMetrics.metrics.test.r2.toFixed(4),
+      description: `MAE ${trainingMetrics.metrics.test.mae.toFixed(2)} GENERIC CELLS (n=${testCount})`,
+    },
+    {
+      label: "GLOBAL RANK SCORE",
+      value: faithfulnessReport.faithfulness_score.toFixed(4),
+      description: `SHAP VS ABLATION (${faithfulnessReport.correlation_metrics.num_features} FEATURES)`,
+    },
   ];
 
-  // Map real SHAP importance
   const shapData = shapValuesData.feature_importance.map((f) => ({
     feature: f.feature,
     importance: f.importance,
   }));
 
-  // Map real Ablation impact
   const ablationData = ablationDataRaw.map((a) => ({
     feature: a.feature,
-    delta: a.ablation_score,
+    delta: a.mean_abs_pred_change_cells ?? a.ablation_score,
   }));
 
-  // Combine into Feature Table Data
-  const ablationMap = new Map(ablationDataRaw.map((a) => [a.feature, a.ablation_score]));
-  const featureTableData = shapValuesData.feature_importance.map((f, i) => ({
-    name: f.feature,
-    shap: f.importance,
-    ablation: ablationMap.get(f.feature) || 0,
-    rank: i + 1,
-    category: f.feature.startsWith("complex") ? "Logic Gate" : f.feature.startsWith("struct") ? "Structural" : "Bitwidth",
-  }));
+  const ablationMap = new Map(
+    ablationDataRaw.map((a) => [
+      a.feature,
+      {
+        predDelta: a.mean_abs_pred_change_cells ?? a.ablation_score,
+        r2Drop: a.r2_drop,
+      },
+    ])
+  );
+
+  const featureTableData = shapValuesData.feature_importance.map((f, i) => {
+    const ab = ablationMap.get(f.feature);
+    const category =
+      FEATURE_CATEGORIES[f.feature as FeatureKey] ?? "Unclassified";
+    return {
+      name: f.feature,
+      shap: f.importance,
+      ablationPredDelta: ab ? ab.predDelta : null,
+      r2Drop: ab && typeof ab.r2Drop === "number" ? ab.r2Drop : null,
+      rank: i + 1,
+      category,
+    };
+  });
 
   const filteredFeatures = featureTableData.filter(
     (f) =>
@@ -63,37 +95,31 @@ export default function InteractiveDashboard() {
   return (
     <DashboardPageLayout
       header={{
-        title: "Interactive Dashboard",
-        description: "Global Model Explainability & Feature Importance",
+        title: "Feature Analysis",
+        description: "Global TreeSHAP & Mean-Replacement Ablation (Generic Cell Units)",
         icon: AtomIcon,
       }}
     >
-      {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         {kpis.map((kpi) => (
           <div key={kpi.label} className="rounded-lg bg-card border border-border p-4">
             <div className="text-xs uppercase text-muted-foreground tracking-wide font-medium mb-1">
               {kpi.label}
             </div>
-            <div className="text-2xl font-display text-primary">
-              {typeof kpi.value === "number" && kpi.decimals
-                ? kpi.value.toFixed(kpi.decimals)
-                : kpi.value}
-            </div>
+            <div className="text-2xl font-display text-primary">{kpi.value}</div>
             <div className="text-xs text-muted-foreground mt-1">{kpi.description}</div>
           </div>
         ))}
       </div>
 
-      {/* Dual Importance Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 items-stretch gap-6 mb-6">
-        <DashboardCard title="GLOBAL SHAP FEATURE IMPORTANCE" className="h-full">
-          <div className="h-[380px] w-full pt-4">
+        <DashboardCard title="GLOBAL MEAN |SHAP| IMPORTANCE (GENERIC CELLS)" className="h-full">
+          <div className="h-[420px] w-full pt-4">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={shapData} layout="vertical" margin={{ left: 160, right: 30, top: 20, bottom: 10 }}>
+              <BarChart data={shapData} layout="vertical" margin={{ left: 165, right: 24, top: 16, bottom: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis type="number" stroke="var(--muted-foreground)" />
-                <YAxis dataKey="feature" type="category" width={160} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+                <YAxis dataKey="feature" type="category" width={165} tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "var(--card)",
@@ -101,19 +127,22 @@ export default function InteractiveDashboard() {
                     borderRadius: "8px",
                   }}
                 />
-                <Bar dataKey="importance" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="importance" name="Mean |SHAP| (generic cells)" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </DashboardCard>
 
-        <DashboardCard title="EMPIRICAL ABLATION IMPACT (R² Δ)" className="h-full">
-          <div className="h-[380px] w-full pt-4">
+        <DashboardCard title="MEAN |Δ PREDICTION| UNDER MEAN REPLACEMENT (GENERIC CELLS)" className="h-full">
+          <p className="text-xs text-muted-foreground mb-2">
+            Perturbation: column-mean replacement across {ablationDataRaw[0]?.cohort_size ?? totalModules} synthetic modules. Units are predicted generic synthesized cells (not R² drop).
+          </p>
+          <div className="h-[390px] w-full pt-2">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={ablationData} layout="vertical" margin={{ left: 160, right: 30, top: 20, bottom: 10 }}>
+              <BarChart data={ablationData} layout="vertical" margin={{ left: 165, right: 24, top: 12, bottom: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis type="number" stroke="var(--muted-foreground)" />
-                <YAxis dataKey="feature" type="category" width={160} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+                <YAxis dataKey="feature" type="category" width={165} tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "var(--card)",
@@ -121,25 +150,28 @@ export default function InteractiveDashboard() {
                     borderRadius: "8px",
                   }}
                 />
-                <Bar dataKey="delta" fill="var(--color-warning)" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="delta" name="Mean |Δ Pred| (cells)" fill="var(--color-warning)" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </DashboardCard>
       </div>
 
-      {/* Searchable Feature Table */}
       <DashboardCard
         title="SEARCHABLE FEATURE ANALYSIS TABLE"
         addon={<Badge variant="outline">{filteredFeatures.length} FEATURES</Badge>}
       >
         <div className="mb-4">
+          <label htmlFor="feature-search" className="sr-only">
+            Filter features by name or category
+          </label>
           <input
+            id="feature-search"
             type="text"
-            placeholder="Search features by name or category..."
+            placeholder="Search features by name or category (e.g. Bitwidth, Source Complexity)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full max-w-sm px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground outline-none focus:ring-1 focus:ring-primary"
+            className="w-full max-w-md px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
         <div className="overflow-x-auto">
@@ -149,8 +181,9 @@ export default function InteractiveDashboard() {
                 <th className="px-4 py-3">Rank</th>
                 <th className="px-4 py-3">Feature Name</th>
                 <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">SHAP Importance</th>
-                <th className="px-4 py-3">Ablation Impact</th>
+                <th className="px-4 py-3">Mean |SHAP| (cells)</th>
+                <th className="px-4 py-3">Mean |Δ Pred| (cells)</th>
+                <th className="px-4 py-3">Cohort ΔR²</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -162,7 +195,12 @@ export default function InteractiveDashboard() {
                     <Badge variant="outline">{row.category}</Badge>
                   </td>
                   <td className="px-4 py-3 font-display text-primary">{row.shap.toFixed(4)}</td>
-                  <td className="px-4 py-3 font-display text-warning">{row.ablation.toFixed(4)}</td>
+                  <td className="px-4 py-3 font-display text-warning">
+                    {row.ablationPredDelta !== null ? row.ablationPredDelta.toFixed(4) : "Missing"}
+                  </td>
+                  <td className="px-4 py-3 font-display">
+                    {row.r2Drop !== null ? row.r2Drop.toFixed(4) : "Missing"}
+                  </td>
                 </tr>
               ))}
             </tbody>

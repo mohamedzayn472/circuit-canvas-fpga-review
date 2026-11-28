@@ -1,16 +1,13 @@
 module rtl_module_306 (
-input wire [15:0] in_0,
-    input wire [15:0] in_1,
-    input wire [15:0] in_2,
-    output wire [15:0] out_0,
-    output wire [31:0] out_1
+    input wire clk,
+    input wire we,
+    input wire [3:0] addr,
+    input wire [7:0] din,
+    output reg [7:0] dout
 );
-
-    // Arithmetic logic
-    wire [15:0] tmp_0;
-
-    assign tmp_0 = in_1 - in_0;
-    assign out_0 = in_0 * in_1;
-    assign out_1 = in_1 * in_0;
-
+    reg [7:0] mem [0:11];
+    always @(posedge clk) begin
+        if (we) mem[addr] <= din;
+        dout <= mem[addr];
+    end
 endmodule

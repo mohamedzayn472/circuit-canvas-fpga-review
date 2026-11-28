@@ -1,11 +1,10 @@
 {
   "method_requested": "yosys",
   "yosys_available": true,
+  "label_unit": "generic_yosys_cells",
   "label_sources": {
-    "ground_truth": 0,
     "yosys": 500,
-    "regex": 0,
-    "regex_fallback": 0
+    "regex": 0
   },
   "total_modules": 500
 }

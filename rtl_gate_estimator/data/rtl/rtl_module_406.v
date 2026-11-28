@@ -1,19 +1,11 @@
 module rtl_module_406 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    output wire [3:0] out_0
+    input wire clk,
+    input wire rst,
+    input wire din,
+    output reg [3:0] q
 );
-
-    // Arithmetic logic
-    wire [3:0] tmp_0;
-    wire [3:0] tmp_1;
-    wire [3:0] tmp_2;
-    wire [3:0] tmp_3;
-
-    assign tmp_0 = tmp_0 + in_1;
-    assign tmp_1 = tmp_3 * tmp_0;
-    assign tmp_2 = tmp_3 - in_0;
-    assign tmp_3 = in_1 + tmp_0;
-    assign out_0 = in_0 * tmp_1;
-
+    always @(posedge clk) begin
+        if (rst) q <= 4'b0;
+        else q <= {q[2:0], din};
+    end
 endmodule

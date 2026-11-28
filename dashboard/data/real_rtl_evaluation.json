@@ -1,135 +1,182 @@
 {
   "num_modules": 17,
-  "model_evaluated": "RandomForest (Default)",
+  "total_corpus_modules": 20,
+  "excluded_modules": [
+    "axis_gmii_rx",
+    "axis_gmii_tx",
+    "lfsr"
+  ],
+  "model_evaluated": "RandomForest (Active Serving Bundle)",
+  "model_sha256": "8bb80b14a75d46b9efe51b9c45a71c12edf12e4f35649c96e20bee7e8d62d7ac",
+  "run_id": "run-20261127T163247Z-19275650",
+  "label_unit": "generic_yosys_cells",
+  "strict_holdout_note": "All 17 open-source modules are kept strictly out of training and hyperparameter selection.",
   "out_of_distribution_metrics": {
-    "r2": -0.06846340043988275,
-    "mae": 8218.694492424242,
-    "rmse": 32404.27282452518
+    "n": 17,
+    "r2": -0.06554590460937604,
+    "mae": 8368.25962086198,
+    "median_ae": 180.2982757936507,
+    "rmse": 32360.001792294013
   },
-  "yosys_model_out_of_distribution_metrics": {
-    "mae": 8207.669456349207,
-    "rmse": 32386.77285681644,
-    "r2": -0.06730966209509082
+  "excluding_axis_fifo_metrics": {
+    "n": 16,
+    "r2": -0.39129969676519116,
+    "mae": 557.1057231579184,
+    "median_ae": 139.13656646825393,
+    "rmse": 1132.941636889494
+  },
+  "rounded_display_arithmetic": {
+    "all_17": {
+      "n": 17,
+      "r2": -0.06555041049618504,
+      "mae": 8368.29411764706,
+      "median_ae": 180.0,
+      "rmse": 32360.07021278648
+    },
+    "excluding_axis_fifo_16": {
+      "n": 16,
+      "r2": -0.39137651826250774,
+      "mae": 557.125,
+      "median_ae": 139.0,
+      "rmse": 1132.9729145041376
+    }
   },
   "per_module_predictions": [
     {
       "module_id": "arbiter",
       "actual_gates": 15,
-      "predicted_gates": 44.76,
-      "error_abs": 29.76,
-      "error_pct": 198.42
+      "predicted_gates": 98.35238834776337,
+      "predicted_gates_rounded": 98,
+      "error_abs": 83.3524,
+      "error_pct": 555.68
     },
     {
       "module_id": "axis_adapter",
       "actual_gates": 18,
-      "predicted_gates": 45.31,
-      "error_abs": 27.31,
-      "error_pct": 151.72
+      "predicted_gates": 63.75874206349207,
+      "predicted_gates_rounded": 64,
+      "error_abs": 45.7587,
+      "error_pct": 254.22
     },
     {
       "module_id": "axis_arb_mux",
       "actual_gates": 177,
-      "predicted_gates": 50.39,
-      "error_abs": 126.61,
-      "error_pct": 71.53
+      "predicted_gates": 274.97485714285716,
+      "predicted_gates_rounded": 275,
+      "error_abs": 97.9749,
+      "error_pct": 55.35
     },
     {
       "module_id": "axis_broadcast",
       "actual_gates": 60,
-      "predicted_gates": 45.29,
-      "error_abs": 14.71,
-      "error_pct": 24.52
+      "predicted_gates": 1242.8633511904757,
+      "predicted_gates_rounded": 1243,
+      "error_abs": 1182.8634,
+      "error_pct": 1971.44
     },
     {
       "module_id": "axis_crosspoint",
       "actual_gates": 228,
-      "predicted_gates": 45.27,
-      "error_abs": 182.73,
-      "error_pct": 80.15
+      "predicted_gates": 1379.9299880952376,
+      "predicted_gates_rounded": 1380,
+      "error_abs": 1151.93,
+      "error_pct": 505.23
     },
     {
       "module_id": "axis_demux",
       "actual_gates": 96,
-      "predicted_gates": 48.17,
-      "error_abs": 47.83,
-      "error_pct": 49.82
+      "predicted_gates": 1240.5263928571426,
+      "predicted_gates_rounded": 1241,
+      "error_abs": 1144.5264,
+      "error_pct": 1192.21
     },
     {
       "module_id": "axis_fifo",
       "actual_gates": 133594,
-      "predicted_gates": 51.35,
-      "error_abs": 133542.65,
-      "error_pct": 99.96
+      "predicted_gates": 247.27801587301582,
+      "predicted_gates_rounded": 247,
+      "error_abs": 133346.722,
+      "error_pct": 99.81
     },
     {
       "module_id": "axis_mux",
       "actual_gates": 104,
-      "predicted_gates": 47.3,
-      "error_abs": 56.7,
-      "error_pct": 54.52
+      "predicted_gates": 84.3174365079365,
+      "predicted_gates_rounded": 84,
+      "error_abs": 19.6826,
+      "error_pct": 18.93
     },
     {
       "module_id": "axis_pipeline_register",
       "actual_gates": 88,
-      "predicted_gates": 45.27,
-      "error_abs": 42.73,
-      "error_pct": 48.56
+      "predicted_gates": 268.2982757936507,
+      "predicted_gates_rounded": 268,
+      "error_abs": 180.2983,
+      "error_pct": 204.88
     },
     {
       "module_id": "axis_rate_limit",
       "actual_gates": 462,
-      "predicted_gates": 47.67,
-      "error_abs": 414.33,
-      "error_pct": 89.68
+      "predicted_gates": 253.25692460317453,
+      "predicted_gates_rounded": 253,
+      "error_abs": 208.7431,
+      "error_pct": 45.18
     },
     {
       "module_id": "axis_register",
       "actual_gates": 44,
-      "predicted_gates": 45.31,
-      "error_abs": 1.31,
-      "error_pct": 2.98
+      "predicted_gates": 62.30241071428574,
+      "predicted_gates_rounded": 62,
+      "error_abs": 18.3024,
+      "error_pct": 41.6
     },
     {
       "module_id": "i2c_master",
       "actual_gates": 492,
-      "predicted_gates": 47.23,
-      "error_abs": 444.77,
-      "error_pct": 90.4
+      "predicted_gates": 204.80320238095234,
+      "predicted_gates_rounded": 205,
+      "error_abs": 287.1968,
+      "error_pct": 58.37
     },
     {
       "module_id": "i2c_master_axil",
       "actual_gates": 4092,
-      "predicted_gates": 47.2,
-      "error_abs": 4044.8,
-      "error_pct": 98.85
+      "predicted_gates": 67.94667460317461,
+      "predicted_gates_rounded": 68,
+      "error_abs": 4024.0533,
+      "error_pct": 98.34
     },
     {
       "module_id": "priority_encoder",
       "actual_gates": 7,
-      "predicted_gates": 43.59,
-      "error_abs": 36.59,
-      "error_pct": 522.69
+      "predicted_gates": 34.5642261904762,
+      "predicted_gates_rounded": 35,
+      "error_abs": 27.5642,
+      "error_pct": 393.77
     },
     {
       "module_id": "uart",
       "actual_gates": 420,
-      "predicted_gates": 43.54,
-      "error_abs": 376.46,
-      "error_pct": 89.63
+      "predicted_gates": 67.25383170995674,
+      "predicted_gates_rounded": 67,
+      "error_abs": 352.7462,
+      "error_pct": 83.99
     },
     {
       "module_id": "uart_rx",
       "actual_gates": 246,
-      "predicted_gates": 45.34,
-      "error_abs": 200.66,
-      "error_pct": 81.57
+      "predicted_gates": 221.704503968254,
+      "predicted_gates_rounded": 222,
+      "error_abs": 24.2955,
+      "error_pct": 9.88
     },
     {
       "module_id": "uart_tx",
       "actual_gates": 171,
-      "predicted_gates": 43.15,
-      "error_abs": 127.85,
-      "error_pct": 74.77
+      "predicted_gates": 235.4035119047619,
+      "predicted_gates_rounded": 235,
+      "error_abs": 64.4035,
+      "error_pct": 37.66
     }
   ]
 }

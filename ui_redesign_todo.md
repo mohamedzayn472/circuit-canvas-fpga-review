@@ -50,3 +50,37 @@
 - [x] Improve the Observatory entry sequence and in-context interaction motion while retaining accessibility and reduced-motion support.
 - [x] Test successful, already-optimized, error, report-download, and responsive animation states before publishing.
 - [x] Publish and verify the enhanced inference experience on the public Render deployment.
+
+## Prediction robustness: BOM and synthesis fallback
+
+- [x] Reproduce UTF-8 BOM handling and synthesis-error behavior through the local prediction endpoint.
+- [x] Normalize BOM-prefixed Verilog before structural extraction and Yosys invocation.
+- [x] Preserve the ML gate estimate and return synthesis diagnostics when optional synthesis fails.
+- [x] Add regression coverage for BOM-prefixed, synthesis-invalid, and normal RTL sources.
+- [x] Validate the local dashboard flow and publish the isolated robustness fix.
+
+## Hosted Yosys synthesis evidence
+
+- [x] Confirm the Render Docker base image supports package-managed Yosys installation.
+- [x] Add Yosys to the production container without changing the ML prediction workflow.
+- [x] Validate the built container detects Yosys and produces cell-count and logic-depth evidence.
+- [x] Deploy the Yosys-enabled image and verify real public synthesis evidence from `/api/predict`.
+
+## Synthesis metric parsing correction
+
+- [x] Parse Yosys `Number of cells:` statistics so a successful synthesis cannot be reported as zero cells.
+- [x] Add regression coverage for Yosys standard statistics output and validate a nonzero public combinational cell count.
+
+## Full-adder inference check
+
+- [x] Submit the provided canonical-SOP full-adder RTL to the hosted prediction endpoint.
+- [x] Compare its model estimate, real Yosys evidence, and optimization assessment with the expected factored full-adder structure.
+- [x] Report the exact dashboard result and any limitation of the current safe-rewrite detector.
+
+## Generic supported-RTL optimization
+
+- [ ] Inspect the existing rules, Yosys synthesis, and equivalence pathways for reusable generic optimization capabilities.
+- [ ] Generate optimized structural Verilog from Yosys for arbitrary supported RTL and measure baseline versus candidate PPA.
+- [ ] Offer corrected code only when formal equivalence passes and synthesis shows a measurable benefit.
+- [ ] Show transparent fallback guidance for unsupported or non-improving designs without claiming they are optimized.
+- [ ] Test combinational, sequential, parameterized, and unsupported RTL safety cases before publishing.

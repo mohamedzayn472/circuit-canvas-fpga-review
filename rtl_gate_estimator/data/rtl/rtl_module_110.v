@@ -1,26 +1,22 @@
 module rtl_module_110 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    output wire [3:0] out_0,
-    output wire [3:0] out_1,
-    output reg [3:0] out_2,
-    output reg [3:0] out_3
+    input wire in_0,
+    input wire in_1,
+    input wire in_2,
+    input wire in_3,
+    input wire in_4,
+    output wire out_0,
+    output wire out_1,
+    output wire out_2,
+    output wire out_3
 );
 
-    // Combinational assigns
-    wire [3:0] w_0;
-    wire [3:0] w_1;
-    wire [3:0] w_2;
-    assign w_0 = in_1 & in_0;
-    assign w_1 = in_1 ^ in_0;
-    assign w_2 = in_1 & in_0;
-    assign out_0 = in_1 - in_0;
-    assign out_1 = w_0 - in_1;
+    wire sig_0;
+    wire sig_1;
 
-    // Behavioral always block
-    always @(*) begin
-        out_2 = w_2 + w_0;
-        out_3 = w_2 - in_1;
-    end
-
+    assign sig_0 = (~(in_4 | (~(in_1 | in_4))));
+    assign sig_1 = (~(((~(~(in_4 & (~in_2)))) ^ in_3) | in_0));
+    assign out_0 = (in_3 & sig_0);
+    assign out_1 = (~((in_4 ^ in_4) & in_4));
+    assign out_2 = (sig_0 & ((~(sig_0 & sig_1)) | in_4));
+    assign out_3 = (sig_1 ^ (~(in_4 & (in_4 & sig_0))));
 endmodule

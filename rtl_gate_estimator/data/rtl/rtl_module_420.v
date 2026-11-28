@@ -1,15 +1,19 @@
 module rtl_module_420 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    input wire [3:0] in_2,
-    input wire [3:0] in_3,
-    output wire [3:0] out_0
+    input wire in_0,
+    input wire in_1,
+    output wire out_0,
+    output wire out_1,
+    output wire out_2,
+    output wire out_3
 );
 
-    // Arithmetic logic
-    wire [3:0] tmp_0;
+    wire sig_0;
+    wire sig_1;
 
-    assign tmp_0 = tmp_0 - in_1;
-    assign out_0 = in_0 - tmp_0;
-
+    assign sig_0 = (~(~(in_0 & ((in_1 ^ in_0) ^ in_1))));
+    assign sig_1 = (~(~(((~((~(in_1 | in_0)) | in_0)) ^ in_0) & in_0)));
+    assign out_0 = (sig_1 & (in_1 & sig_0));
+    assign out_1 = (in_0 | (in_1 | in_1));
+    assign out_2 = (~in_1);
+    assign out_3 = (~(~(sig_0 | sig_0)));
 endmodule

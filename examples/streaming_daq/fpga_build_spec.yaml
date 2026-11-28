@@ -1,0 +1,15 @@
+schema_version: "1.0"
+target_id: streaming_daq_ecp5
+top_module: streaming_daq_top
+device_part: LFE5U-25F-6BG381C
+package: CABGA381
+speed_grade: "6"
+lpf_file: examples/streaming_daq/constraints/ecp5_daq.lpf
+rtl_files:
+  - examples/streaming_daq/rtl/sample_gen.v
+  - examples/streaming_daq/rtl/sync_fifo.v
+  - examples/streaming_daq/rtl/daq_consumer.v
+  - examples/streaming_daq/rtl/streaming_daq_top.v
+parameters: {}
+seed: 1
+no_bitstream: false

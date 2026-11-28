@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-08-24T16:01:56.536379+00:00",
+  "config": "C:\\Users\\moham\\Desktop\\AICD Project\\rtl_gate_estimator\\config\\config.yaml",
+  "phases": {
+    "phase_1": {
+      "num_modules": 500,
+      "rtl_dir": "C:\\Users\\moham\\Desktop\\AICD Project\\rtl_gate_estimator\\data\\rtl"
+    },
+    "phase_2": {
+      "num_rows": 501,
+      "features_path": "C:\\Users\\moham\\Desktop\\AICD Project\\rtl_gate_estimator\\data\\features\\features.csv"
+    },
+    "phase_3": {
+      "num_rows": 501,
+      "labels_path": "C:\\Users\\moham\\Desktop\\AICD Project\\rtl_gate_estimator\\data\\labels\\labels.csv"
+    },
+    "phase_4": {
+      "model_path": "C:\\Users\\moham\\Desktop\\AICD Project\\rtl_gate_estimator\\models\\model.pkl",
+      "test_r2": 0.8486858944752733
+    }
+  }
+}

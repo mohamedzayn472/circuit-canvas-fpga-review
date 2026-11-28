@@ -1,3 +1,0 @@
-read_verilog "C:/Users/moham/Desktop/AICD Project/rtl_gate_estimator/data/rtl/rtl_module_245.v"
-synth -top rtl_module_245
-stat

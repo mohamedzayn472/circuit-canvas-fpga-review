@@ -1,0 +1,94 @@
+{
+  "experiment": "Parameter-sweep FPGA configuration ranking assessment (ECP5 LFE5U-25F)",
+  "num_configs": 6,
+  "configs": [
+    {
+      "parameters": {
+        "DATA_WIDTH": 16,
+        "ADDR_WIDTH": 4
+      },
+      "routed_trellis_comb": 397,
+      "routed_trellis_ff": 243,
+      "routed_dp16kd": 0,
+      "routed_fmax_mhz": 173.1,
+      "rf_v2_source_only_constant_params": 315.96,
+      "rf_v2_with_param_substitution": 315.96,
+      "pre_abc_asic_structural": 1689
+    },
+    {
+      "parameters": {
+        "DATA_WIDTH": 16,
+        "ADDR_WIDTH": 6
+      },
+      "routed_trellis_comb": 548,
+      "routed_trellis_ff": 249,
+      "routed_dp16kd": 0,
+      "routed_fmax_mhz": 189.86,
+      "rf_v2_source_only_constant_params": 315.96,
+      "rf_v2_with_param_substitution": 315.96,
+      "pre_abc_asic_structural": 3376
+    },
+    {
+      "parameters": {
+        "DATA_WIDTH": 16,
+        "ADDR_WIDTH": 8
+      },
+      "routed_trellis_comb": 499,
+      "routed_trellis_ff": 281,
+      "routed_dp16kd": 1,
+      "routed_fmax_mhz": 133.07,
+      "rf_v2_source_only_constant_params": 315.96,
+      "rf_v2_with_param_substitution": 315.96,
+      "pre_abc_asic_structural": 9963
+    },
+    {
+      "parameters": {
+        "DATA_WIDTH": 16,
+        "ADDR_WIDTH": 9
+      },
+      "routed_trellis_comb": 536,
+      "routed_trellis_ff": 285,
+      "routed_dp16kd": 1,
+      "routed_fmax_mhz": 123.32,
+      "rf_v2_source_only_constant_params": 315.96,
+      "rf_v2_with_param_substitution": 315.96,
+      "pre_abc_asic_structural": 18712
+    },
+    {
+      "parameters": {
+        "DATA_WIDTH": 24,
+        "ADDR_WIDTH": 9
+      },
+      "routed_trellis_comb": 551,
+      "routed_trellis_ff": 333,
+      "routed_dp16kd": 1,
+      "routed_fmax_mhz": 131.89,
+      "rf_v2_source_only_constant_params": 315.96,
+      "rf_v2_with_param_substitution": 427.66,
+      "pre_abc_asic_structural": 27014
+    },
+    {
+      "parameters": {
+        "DATA_WIDTH": 32,
+        "ADDR_WIDTH": 9
+      },
+      "routed_trellis_comb": 526,
+      "routed_trellis_ff": 381,
+      "routed_dp16kd": 1,
+      "routed_fmax_mhz": 136.59,
+      "rf_v2_source_only_constant_params": 315.96,
+      "rf_v2_with_param_substitution": 427.66,
+      "pre_abc_asic_structural": 35316
+    }
+  ],
+  "rank_correlations_vs_routed_trellis_comb": {
+    "pre_abc_asic_structural_spearman": 0.4286,
+    "rf_v2_param_substituted_spearman": 0.414,
+    "rf_v2_source_only_spearman": null
+  },
+  "findings": [
+    "Source-only RF_v2 yields a constant score across external -chparam overrides unless parameters are expanded in source text.",
+    "Even after text substitution, RF_v2 operates in generic ASIC cells and cannot anticipate FPGA EBR inference thresholds (ADDR_WIDTH >= 9 switching TRELLIS_RAMW -> DP16KD).",
+    "Measured ECP5 synthesis/PnR remains the sole authoritative source for DP16KD fit and Fmax ranking; pre-build ASIC estimators are retained strictly for /predict early exploration."
+  ]
+}

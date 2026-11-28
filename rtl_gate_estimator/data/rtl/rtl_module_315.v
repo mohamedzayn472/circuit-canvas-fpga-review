@@ -1,26 +1,15 @@
-module rtl_module_315 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    input wire [3:0] in_2,
-    input wire [3:0] in_3,
-    output wire [3:0] out_0,
-    output wire [3:0] out_1,
-    output reg [3:0] out_2,
-    output reg [3:0] out_3
+module rtl_module_315 #(parameter WIDTH = 4) (
+    input wire [WIDTH-1:0] in_0,
+    input wire [WIDTH-1:0] in_1,
+    input wire [WIDTH-1:0] in_2,
+    input wire [WIDTH-1:0] in_3,
+    output wire [WIDTH-1:0] out_0,
+    output wire [WIDTH-1:0] out_1
 );
 
-    // Combinational assigns
-    wire [3:0] w_0;
-    wire [3:0] w_1;
-    assign w_0 = in_2 + in_1;
-    assign w_1 = in_0 | in_2;
-    assign out_0 = in_1 & in_3;
-    assign out_1 = in_0 | in_1;
+    wire [WIDTH-1:0] tmp_0;
 
-    // Behavioral always block
-    always @(*) begin
-        out_2 = w_1 + w_0;
-        out_3 = in_0 - in_1;
-    end
-
+    assign tmp_0 = in_3 - in_2;
+    assign out_0 = tmp_0 ^ in_0;
+    assign out_1 = in_3 + in_1;
 endmodule

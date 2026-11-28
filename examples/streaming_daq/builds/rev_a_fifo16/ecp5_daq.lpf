@@ -1,0 +1,20 @@
+# Lattice ECP5 constraints for streaming_daq_top (LFE5U-25F-6BG381C)
+FREQUENCY PORT "clk_sys" 100.0 MHz;
+FREQUENCY NET "clk_sys" 100.0 MHz;
+
+LOCATE COMP "clk_sys" SITE "P3";
+IOBUF PORT "clk_sys" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "rst_n" SITE "B1";
+IOBUF PORT "rst_n" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "acq_enable" SITE "C1";
+IOBUF PORT "acq_enable" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "ext_stall_in" SITE "D1";
+IOBUF PORT "ext_stall_in" IO_TYPE=LVCMOS33;
+
+IOBUF PORT "fifo_full_led" IO_TYPE=LVCMOS33;
+IOBUF PORT "fifo_empty_led" IO_TYPE=LVCMOS33;
+IOBUF PORT "overflow_sticky" IO_TYPE=LVCMOS33;
+IOBUF PORT "seq_err_sticky" IO_TYPE=LVCMOS33;

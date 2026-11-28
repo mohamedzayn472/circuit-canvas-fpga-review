@@ -23,8 +23,11 @@ dashboard/.turbo/
 
 # Logs and local reports
 *.log
+!examples/streaming_daq/builds/**/*.log
 _test_all/
 _integration_test_output/
+dashboard/temp/
+rtl_gate_estimator/temp/
 
 # OS/editor files
 .DS_Store
@@ -35,3 +38,6 @@ Thumbs.db
 # Temporary smoke-test files
 smoke_*
 inspect_*
+
+# Local agent tooling
+.kilo/

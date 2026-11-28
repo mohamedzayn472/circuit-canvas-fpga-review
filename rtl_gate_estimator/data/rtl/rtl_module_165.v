@@ -1,22 +1,16 @@
-module rtl_module_165 (
-input wire [7:0] in_0,
-    input wire [7:0] in_1,
-    output wire [7:0] out_0,
-    output reg [7:0] out_1,
-    output reg [7:0] out_2
+module rtl_module_165 #(parameter WIDTH = 32) (
+    input wire [WIDTH-1:0] in_0,
+    input wire [WIDTH-1:0] in_1,
+    input wire [WIDTH-1:0] in_2,
+    output wire [WIDTH-1:0] out_0
 );
 
-    // Combinational assigns
-    wire [7:0] w_0;
-    wire [7:0] w_1;
-    assign w_0 = in_1 ^ in_0;
-    assign w_1 = in_1 | in_0;
-    assign out_0 = w_1 ^ in_0;
+    wire [WIDTH-1:0] tmp_0;
+    wire [WIDTH-1:0] tmp_1;
+    wire [WIDTH-1:0] tmp_2;
 
-    // Behavioral always block
-    always @(*) begin
-        out_1 = in_1 | w_1;
-        out_2 = in_0 - w_1;
-    end
-
+    assign tmp_0 = in_2 - in_0;
+    assign tmp_1 = tmp_0 - in_0;
+    assign tmp_2 = (tmp_1 < in_2) ? tmp_1 : in_2;
+    assign out_0 = tmp_2 - in_0;
 endmodule

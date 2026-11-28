@@ -5,6 +5,7 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.extract_features import RTLFeatureExtractor
@@ -90,40 +91,32 @@ def test_yosys_runner_builds_generic_structural_candidate(tmp_path, monkeypatch)
     assert Path(candidate["path"]).exists()
 
 
-def test_optimizer_preserves_ml_prediction_when_synthesis_fails(tmp_path, monkeypatch, capsys):
-    """Synthesis diagnostics are supplemental; inference remains a valid response."""
+def test_optimizer_rejects_unresolved_dependency_before_ml_inference(tmp_path, monkeypatch, capsys):
+    """Unresolved dependencies must fail elaboration cleanly with no ML prediction payload."""
     from scripts import optimize_rtl
 
     input_path = tmp_path / "unresolved.v"
     input_path.write_text("module unresolved(input a, output y); unresolved_cell u(); endmodule\n", encoding="utf-8")
 
-    class NoTransformRules:
-        def __init__(self):
-            pass
-
-        def optimize(self, code):
-            return code, []
-
-    class FailingSynthesis:
-        def run_synthesis(self, *args, **kwargs):
-            return {"error": "mocked Yosys hierarchy failure"}
-
-    prediction = (31, {"struct_num_inputs": 1, "complex_chars": 73}, [])
-    monkeypatch.setattr("scripts.predict.predict_single", lambda **kwargs: prediction)
-    monkeypatch.setattr("scripts.utils.ConfigLoader.load_config", lambda _path: {})
-    monkeypatch.setattr("scripts.rules_engine.RulesEngine", NoTransformRules)
-    monkeypatch.setattr("scripts.synthesis_runner.get_synthesis_runner", lambda: FailingSynthesis())
+    monkeypatch.setattr(
+        "scripts.elaborate_rtl.elaborate_and_synthesize",
+        lambda *_a, **_kw: {
+            "ok": False,
+            "error_code": "unresolved_dependency",
+            "error": "Unresolved module 'unresolved_cell' instantiated inside 'unresolved'.",
+            "diagnostics": {"elaboration": "Unresolved module 'unresolved_cell'"},
+        },
+    )
     monkeypatch.setattr(sys, "argv", ["optimize_rtl.py", "--input", str(input_path), "--no-shap"])
 
-    try:
+    with pytest.raises(SystemExit) as exc_info:
         optimize_rtl.main()
-    except SystemExit as exit_value:
-        assert exit_value.code == 0
+    assert exc_info.value.code == 1
 
     result = json.loads(capsys.readouterr().out)
-    assert result["ml_prediction"]["gate_count"] == 31
-    assert result["synthesis_diagnostics"]["baseline"] == "mocked Yosys hierarchy failure"
-    assert any("ML gate estimate" in warning for warning in result["warnings"])
+    assert result["status"] == "error"
+    assert result["error_code"] == "unresolved_dependency"
+    assert "ml_prediction" not in result
 
 
 def test_optimizer_withholds_equivalent_generic_candidate_without_ppa_gain(tmp_path, monkeypatch, capsys):
@@ -156,7 +149,44 @@ def test_optimizer_withholds_equivalent_generic_candidate_without_ppa_gain(tmp_p
         def check_equivalence(self, *args, **kwargs):
             return "PASS"
 
-    monkeypatch.setattr("scripts.predict.predict_single", lambda **kwargs: (31, {"struct_num_inputs": 1}, []))
+    monkeypatch.setattr(
+        "scripts.elaborate_rtl.elaborate_and_synthesize",
+        lambda *_a, **_kw: {
+            "ok": True,
+            "top_module": "original",
+            "available_modules": ["original"],
+            "canonical_source": "module original(input a, output y); assign y = a; endmodule",
+            "synthesis": {
+                "target": "asic",
+                "target_label": "Generic ASIC",
+                "device_family": "generic",
+                "unit": "generic_yosys_cells",
+                "unit_display": "generic synthesized cells",
+                "cell_count": 6,
+                "logic_levels": 3,
+                "cell_types": {},
+                "resources": {},
+            },
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.predict.predict_from_content",
+        lambda *_a, **_kw: {
+            "gate_count": 0,
+            "raw_prediction": 0.0,
+            "tree_std": 0.0,
+            "interval_p10": 0.0,
+            "interval_p90": 0.0,
+            "expected_value": 50.0,
+            "unit": "generic_yosys_cells",
+            "unit_display": "generic synthesized cells",
+            "model_sha256": "abc",
+            "run_id": "run1",
+            "features": {"struct_num_inputs": 1},
+            "shap_values": [],
+            "applicability": {"status": "in_domain", "in_domain": True, "reasons": ["ok"]},
+        },
+    )
     monkeypatch.setattr("scripts.utils.ConfigLoader.load_config", lambda _path: {})
     monkeypatch.setattr("scripts.rules_engine.RulesEngine", NoTransformRules)
     monkeypatch.setattr("scripts.synthesis_runner.get_synthesis_runner", lambda: GenericCandidateSynthesis())
@@ -206,7 +236,44 @@ def test_optimizer_withholds_sequential_candidate_without_complete_stateful_proo
         def check_equivalence(self, *args, **kwargs):
             return {"status": "SKIPPED", "method": "exhaustive_simulation", "reason": "Design contains sequential state; bounded exhaustive simulation is reserved for combinational candidates."}
 
-    monkeypatch.setattr("scripts.predict.predict_single", lambda **kwargs: (31, {"struct_num_inputs": 1}, []))
+    monkeypatch.setattr(
+        "scripts.elaborate_rtl.elaborate_and_synthesize",
+        lambda *_a, **_kw: {
+            "ok": True,
+            "top_module": "counter",
+            "available_modules": ["counter"],
+            "canonical_source": "module counter(input clk, output reg q); always @(posedge clk) q <= ~q; endmodule",
+            "synthesis": {
+                "target": "asic",
+                "target_label": "Generic ASIC",
+                "device_family": "generic",
+                "unit": "generic_yosys_cells",
+                "unit_display": "generic synthesized cells",
+                "cell_count": 6,
+                "logic_levels": 2,
+                "cell_types": {},
+                "resources": {},
+            },
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.predict.predict_from_content",
+        lambda *_a, **_kw: {
+            "gate_count": 1,
+            "raw_prediction": 1.0,
+            "tree_std": 0.0,
+            "interval_p10": 1.0,
+            "interval_p90": 1.0,
+            "expected_value": 50.0,
+            "unit": "generic_yosys_cells",
+            "unit_display": "generic synthesized cells",
+            "model_sha256": "abc",
+            "run_id": "run1",
+            "features": {"struct_num_inputs": 1},
+            "shap_values": [],
+            "applicability": {"status": "in_domain", "in_domain": True, "reasons": ["ok"]},
+        },
+    )
     monkeypatch.setattr("scripts.utils.ConfigLoader.load_config", lambda _path: {})
     monkeypatch.setattr("scripts.rules_engine.RulesEngine", NoTransformRules)
     monkeypatch.setattr("scripts.synthesis_runner.get_synthesis_runner", lambda: GenericCandidateSynthesis())
@@ -217,7 +284,7 @@ def test_optimizer_withholds_sequential_candidate_without_complete_stateful_proo
     optimize_rtl.main()
 
     result = json.loads(capsys.readouterr().out)
-    assert result["optimization_status"] == "candidate_unverified"
+    assert result["optimization_status"] == "failed_optimization_proof"
     assert result["functional_equivalence"] == "PASS"
     assert result["optimizable"] is False
     assert result["optimized_code"] is None
@@ -266,7 +333,44 @@ def test_optimizer_rolls_back_wrong_polarity_candidate_on_exhaustive_mismatch(tm
         def check_equivalence(self, *args, **kwargs):
             return "PASS"
 
-    monkeypatch.setattr("scripts.predict.predict_single", lambda **kwargs: (31, {"struct_num_inputs": 3}, []))
+    monkeypatch.setattr(
+        "scripts.elaborate_rtl.elaborate_and_synthesize",
+        lambda *_a, **_kw: {
+            "ok": True,
+            "top_module": "full_adder",
+            "available_modules": ["full_adder"],
+            "canonical_source": input_path.read_text(encoding="utf-8"),
+            "synthesis": {
+                "target": "asic",
+                "target_label": "Generic ASIC",
+                "device_family": "generic",
+                "unit": "generic_yosys_cells",
+                "unit_display": "generic synthesized cells",
+                "cell_count": 8,
+                "logic_levels": 5,
+                "cell_types": {},
+                "resources": {},
+            },
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.predict.predict_from_content",
+        lambda *_a, **_kw: {
+            "gate_count": 6,
+            "raw_prediction": 6.0,
+            "tree_std": 0.0,
+            "interval_p10": 6.0,
+            "interval_p90": 6.0,
+            "expected_value": 50.0,
+            "unit": "generic_yosys_cells",
+            "unit_display": "generic synthesized cells",
+            "model_sha256": "abc",
+            "run_id": "run1",
+            "features": {"struct_num_inputs": 3},
+            "shap_values": [],
+            "applicability": {"status": "in_domain", "in_domain": True, "reasons": ["ok"]},
+        },
+    )
     monkeypatch.setattr("scripts.utils.ConfigLoader.load_config", lambda _path: {})
     monkeypatch.setattr("scripts.rules_engine.RulesEngine", NoTransformRules)
     monkeypatch.setattr("scripts.synthesis_runner.get_synthesis_runner", lambda: BetterButWrongCandidateSynthesis())
@@ -276,7 +380,7 @@ def test_optimizer_rolls_back_wrong_polarity_candidate_on_exhaustive_mismatch(tm
     optimize_rtl.main()
 
     result = json.loads(capsys.readouterr().out)
-    assert result["optimization_status"] == "candidate_unverified"
+    assert result["optimization_status"] == "failed_optimization_proof"
     assert result["functional_equivalence"] == "PASS"
     assert result["bounded_verification"]["status"] == "FAIL"
     assert "input vector 0" in result["bounded_verification"]["reason"]

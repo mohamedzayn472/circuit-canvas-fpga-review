@@ -1,16 +1,8 @@
 module rtl_module_83 (
-input wire [15:0] in_0,
-    input wire [15:0] in_1,
-    input wire [0:0] sel,
-    output reg [15:0] out_0
+    input wire in_0,
+    output wire out_0,
+    output wire out_1
 );
-
-    always @(*) begin
-        case(sel)
-            1'd0: out_0 = in_1 + in_0;
-            1'd1: out_0 = in_1 & in_0;
-            default: out_0 = 16'b0; 
-        endcase
-    end
-
+    assign out_0 = in_0;
+    assign out_1 = {1{1'b1}};
 endmodule

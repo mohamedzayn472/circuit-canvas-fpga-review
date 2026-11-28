@@ -1,0 +1,29 @@
+{
+  "benchmark_name": "fpga_review_compare_and_render",
+  "iterations": 30,
+  "target_threshold_ms": 10000.0,
+  "meets_10s_target": true,
+  "comparison_latency_ms": {
+    "min": 52.774,
+    "median": 101.143,
+    "mean": 89.846,
+    "p95": 105.651,
+    "max": 107.534
+  },
+  "artifact_context": {
+    "base_dir_bytes": 1986819,
+    "candidate_dir_bytes": 2471273,
+    "emitted_bundle_bytes": {
+      "json": 30306,
+      "markdown": 6913,
+      "html": 12286
+    },
+    "base_native_pnr_build_seconds": 6.3,
+    "candidate_native_pnr_build_seconds": 7.322
+  },
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.14",
+    "cpu_count": 12
+  }
+}

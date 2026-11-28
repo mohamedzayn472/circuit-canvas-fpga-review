@@ -1,25 +1,13 @@
 module rtl_module_62 (
-input wire [7:0] in_0,
-    input wire [7:0] in_1,
-    input wire [7:0] in_2,
-    output wire [7:0] out_0,
-    output reg [7:0] out_1,
-    output reg [7:0] out_2
+    input wire clk,
+    input wire we,
+    input wire [3:0] addr,
+    input wire [7:0] din,
+    output reg [7:0] dout
 );
-
-    // Combinational assigns
-    wire [7:0] w_0;
-    wire [7:0] w_1;
-    wire [7:0] w_2;
-    assign w_0 = in_1 ^ in_2;
-    assign w_1 = in_1 | in_0;
-    assign w_2 = in_2 | in_1;
-    assign out_0 = w_1 | in_0;
-
-    // Behavioral always block
-    always @(*) begin
-        out_1 = in_2 & in_0;
-        out_2 = w_0 + w_2;
+    reg [7:0] mem [0:11];
+    always @(posedge clk) begin
+        if (we) mem[addr] <= din;
+        dout <= mem[addr];
     end
-
 endmodule

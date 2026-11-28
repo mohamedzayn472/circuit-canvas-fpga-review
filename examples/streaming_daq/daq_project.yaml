@@ -1,0 +1,38 @@
+schema_version: "1.0"
+project_name: "Streaming DAQ Subsystem (ECP5)"
+required_stage: "placed_and_routed"
+
+device:
+  family: "ECP5"
+  part: "LFE5U-25F-6BG381C"
+  package: "CABGA381"
+  speed_grade: "6"
+
+comparability:
+  require_same_tool_version: true
+  allow_parameter_changes: true
+  allow_constraint_changes: false
+
+clocks:
+  clk_sys:
+    target_mhz: 100.0
+    required: true
+
+resource_budgets:
+  TRELLIS_COMB:
+    min_reserve_remaining: 20000
+    rationale: "Preserve >=20,000 LUT4 slices on LFE5U-25F for downstream packetizer and Ethernet MAC."
+  TRELLIS_FF:
+    min_reserve_remaining: 20000
+    rationale: "Preserve >=20,000 flip-flops for downstream pipeline stages."
+  DP16KD:
+    min_reserve_remaining: 44
+    rationale: "Reserve at least 44 of 56 18Kb EBR blocks for multi-channel capture and DMA descriptors."
+  MULT18X18D:
+    min_reserve_remaining: 24
+    rationale: "Reserve DSP slices for downstream digital filtering."
+
+info_thresholds:
+  resource_increase_pct: 10.0
+  fmax_drop_pct: 5.0
+  near_timing_margin_pct: 5.0

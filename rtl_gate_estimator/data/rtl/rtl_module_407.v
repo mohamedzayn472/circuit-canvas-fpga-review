@@ -1,23 +1,7 @@
 module rtl_module_407 (
-input wire [7:0] in_0,
-    input wire [7:0] in_1,
-    input wire [1:0] sel,
-    output reg [7:0] out_0,
-    output reg [7:0] out_1
+    input wire signed [3-1:0] a,
+    input wire signed [3-1:0] b,
+    output wire signed [5:0] p
 );
-
-    always @(*) begin
-        case(sel)
-            2'd0: out_0 = in_1 ^ in_0;
-                   : out_1 = in_1 ^ in_0;
-            2'd1: out_0 = in_0 | in_1;
-                   : out_1 = in_0 | in_1;
-            2'd2: out_0 = in_1 ^ in_0;
-                   : out_1 = in_1 ^ in_0;
-            2'd3: out_0 = in_1 & in_0;
-                   : out_1 = in_1 & in_0;
-            default: out_0 = 8'b0; out_1 = 8'b0; 
-        endcase
-    end
-
+    assign p = a * b;
 endmodule

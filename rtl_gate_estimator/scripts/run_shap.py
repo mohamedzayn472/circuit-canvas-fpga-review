@@ -33,6 +33,8 @@ class SHAPExplainer:
             model_data = pickle.load(f)
         
         self.model = model_data['model']
+        if hasattr(self.model, 'n_jobs'):
+            self.model.n_jobs = 1
         self.feature_columns = model_data['feature_columns']
         
         logger.info(f"Loaded model from {self.model_path}")

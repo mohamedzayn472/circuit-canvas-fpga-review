@@ -1,21 +1,8 @@
 module rtl_module_478 (
-input wire [31:0] in_0,
-    input wire [31:0] in_1,
-    input wire [31:0] in_2,
-    input wire [31:0] in_3,
-    output wire [31:0] out_0,
-    output wire [32:0] out_1
+    input wire [6-1:0] a,
+    input wire [6-1:0] b,
+    input wire [11:0] c,
+    output wire [11:0] p
 );
-
-    // Arithmetic logic
-    wire [31:0] tmp_0;
-    wire [31:0] tmp_1;
-    wire [31:0] tmp_2;
-
-    assign tmp_0 = in_0 - tmp_1;
-    assign tmp_1 = in_1 * in_2;
-    assign tmp_2 = in_3 + tmp_0 + tmp_1;
-    assign out_0 = tmp_1 * in_1;
-    assign out_1 = tmp_0 * tmp_1;
-
+    assign p = (a * b) + c;
 endmodule

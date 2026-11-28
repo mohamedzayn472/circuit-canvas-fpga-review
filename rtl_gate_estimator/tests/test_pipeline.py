@@ -15,7 +15,7 @@ from scripts.extract_features import RTLFeatureExtractor
 from scripts.run_shap import SHAPExplainer
 
 
-NUM_SAMPLES = 80
+NUM_SAMPLES = 120
 
 
 def test_feature_extractor_excludes_redundant_total_gates(project_root):

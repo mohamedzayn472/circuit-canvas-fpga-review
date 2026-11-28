@@ -61,15 +61,18 @@ class RTLGateCountPipeline:
         generator = RTLGenerator(self.config)
         import csv
         ground_truth_rows = []
+        catalog_rows = []
 
         for i in range(num_samples):
-            verilog_code, gate_counts = generator.generate_module_with_counts(i)
-            (rtl_dir / f'rtl_module_{i}.v').write_text(verilog_code, encoding='utf-8')
+            verilog_code, gate_counts, family = generator.generate_module_with_family(i)
+            output_file = rtl_dir / f'rtl_module_{i}.v'
+            output_file.write_text(verilog_code, encoding='utf-8')
 
             row = {'module_id': i, 'gate_count': sum(gate_counts.values())}
             for g in ('and', 'or', 'xor', 'not', 'nand', 'nor'):
                 row[f'{g}_gates'] = gate_counts[g]
             ground_truth_rows.append(row)
+            catalog_rows.append({'module_id': i, 'filename': output_file.name, 'template_family': family})
 
             if (i + 1) % 50 == 0:
                 logger.info(f'Generated {i + 1}/{num_samples} modules')
@@ -82,6 +85,11 @@ class RTLGateCountPipeline:
             writer = csv.DictWriter(f, fieldnames=fields)
             writer.writeheader()
             writer.writerows(ground_truth_rows)
+        cat_path = rtl_dir / 'synthetic_catalog.csv'
+        with open(cat_path, 'w', newline='', encoding='utf-8') as f:
+            writer = csv.DictWriter(f, fieldnames=['module_id', 'filename', 'template_family'])
+            writer.writeheader()
+            writer.writerows(catalog_rows)
         logger.info(f'[OK] Ground-truth gate counts saved to {gt_path}')
 
         logger.info(f'[OK] Phase 1 complete: {num_samples} modules in {rtl_dir}')
@@ -120,6 +128,7 @@ class RTLGateCountPipeline:
             self._path('rtl_dir'),
             self._path('labels_dir'),
             method=method,
+            output_file=self._path('labels_dir') / 'labels.csv',
         )
         df = collector.collect_labels()
 
@@ -180,6 +189,7 @@ class RTLGateCountPipeline:
             self._path('features_dir') / 'features.csv',
             results_dir,
             self.config_path,
+            labels_path=self._path('labels_dir') / 'labels.csv',
         )
         ablation_results = study.run()
 

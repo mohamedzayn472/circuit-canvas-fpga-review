@@ -1,22 +1,27 @@
 module rtl_module_473 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    output wire [3:0] out_0,
-    output wire [3:0] out_1,
-    output reg [3:0] out_2,
-    output reg [3:0] out_3
+    input wire [15:0] in_0,
+    input wire [15:0] in_1,
+    input wire [2:0] sel,
+    output reg [15:0] out_0
 );
 
-    // Combinational assigns
-    wire [3:0] w_0;
-    assign w_0 = in_0 | in_1;
-    assign out_0 = in_1 ^ w_0;
-    assign out_1 = in_0 ^ in_1;
-
-    // Behavioral always block
     always @(*) begin
-        out_2 = in_1 - w_0;
-        out_3 = in_1 - w_0;
+        case (sel)
+            3'd0: begin
+                out_0 = in_0 & in_1;
+            end
+            3'd1: begin
+                out_0 = in_1 & in_0;
+            end
+            3'd2: begin
+                out_0 = in_1 | in_0;
+            end
+            3'd3: begin
+                out_0 = in_1 & in_0;
+            end
+            default: begin
+                out_0 = 16'b0;
+            end
+        endcase
     end
-
 endmodule

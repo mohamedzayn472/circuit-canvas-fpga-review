@@ -1,0 +1,347 @@
+{
+  "schema_version": "2.0.0",
+  "run_id": "run-20261127T163247Z-19275650",
+  "generated_at": "2026-11-27T16:33:41.664605+00:00",
+  "model": {
+    "path": "models/model.pkl",
+    "sha256": "8bb80b14a75d46b9efe51b9c45a71c12edf12e4f35649c96e20bee7e8d62d7ac",
+    "model_type": "RandomForest",
+    "sklearn_version": "1.9.0",
+    "num_features": 32,
+    "feature_columns": [
+      "struct_num_inputs",
+      "struct_num_outputs",
+      "struct_num_wires",
+      "struct_num_instances",
+      "struct_generate_iters",
+      "complex_and_gates",
+      "complex_or_gates",
+      "complex_xor_gates",
+      "complex_not_gates",
+      "complex_nand_gates",
+      "complex_nor_gates",
+      "complex_add_ops",
+      "complex_sub_ops",
+      "complex_mul_ops",
+      "complex_compare_ops",
+      "complex_shift_ops",
+      "complex_mux_ops",
+      "complex_concat_ops",
+      "complex_always_blocks",
+      "complex_proc_assigns",
+      "complex_case_branches",
+      "complex_lines",
+      "complex_chars",
+      "bitwidth_avg",
+      "bitwidth_max",
+      "mem_array_count",
+      "mem_total_bits",
+      "mem_mux_tree_bits",
+      "est_mul_bit_area",
+      "est_add_sub_bit_work",
+      "est_var_shift_work",
+      "est_seq_ff_bits"
+    ],
+    "feature_categories": {
+      "struct_num_inputs": "Structural",
+      "struct_num_outputs": "Structural",
+      "struct_num_wires": "Structural",
+      "struct_num_instances": "Structural",
+      "struct_generate_iters": "Structural",
+      "complex_and_gates": "Logic Gate",
+      "complex_or_gates": "Logic Gate",
+      "complex_xor_gates": "Logic Gate",
+      "complex_not_gates": "Logic Gate",
+      "complex_nand_gates": "Logic Gate",
+      "complex_nor_gates": "Logic Gate",
+      "complex_add_ops": "Arithmetic & Datapath",
+      "complex_sub_ops": "Arithmetic & Datapath",
+      "complex_mul_ops": "Arithmetic & Datapath",
+      "complex_compare_ops": "Arithmetic & Datapath",
+      "complex_shift_ops": "Arithmetic & Datapath",
+      "complex_mux_ops": "Arithmetic & Datapath",
+      "complex_concat_ops": "Arithmetic & Datapath",
+      "complex_always_blocks": "Behavioral Control",
+      "complex_proc_assigns": "Behavioral Control",
+      "complex_case_branches": "Behavioral Control",
+      "complex_lines": "Source Complexity",
+      "complex_chars": "Source Complexity",
+      "bitwidth_avg": "Bitwidth",
+      "bitwidth_max": "Bitwidth",
+      "mem_array_count": "Memory Geometry",
+      "mem_total_bits": "Memory Geometry",
+      "mem_mux_tree_bits": "Memory Geometry",
+      "est_mul_bit_area": "Arithmetic & Datapath",
+      "est_add_sub_bit_work": "Arithmetic & Datapath",
+      "est_var_shift_work": "Arithmetic & Datapath",
+      "est_seq_ff_bits": "Behavioral Control"
+    },
+    "preprocessing": "None (raw integer/float feature vector in exact feature_columns order)",
+    "target_independent": true,
+    "feature_bounds": {
+      "struct_num_inputs": {
+        "min": 1.0,
+        "p01": 1.0,
+        "p99": 8.0,
+        "max": 8.0
+      },
+      "struct_num_outputs": {
+        "min": 1.0,
+        "p01": 1.0,
+        "p99": 4.0,
+        "max": 4.0
+      },
+      "struct_num_wires": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 13.0,
+        "max": 14.0
+      },
+      "struct_num_instances": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+      },
+      "struct_generate_iters": {
+        "min": 1.0,
+        "p01": 1.0,
+        "p99": 1.0,
+        "max": 1.0
+      },
+      "complex_and_gates": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 10.509999999999991,
+        "max": 15.0
+      },
+      "complex_or_gates": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 11.0,
+        "max": 16.0
+      },
+      "complex_xor_gates": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 12.0,
+        "max": 16.0
+      },
+      "complex_not_gates": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 11.0,
+        "max": 11.0
+      },
+      "complex_nand_gates": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 14.019999999999982,
+        "max": 19.0
+      },
+      "complex_nor_gates": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 14.0,
+        "max": 17.0
+      },
+      "complex_add_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 3.0,
+        "max": 4.0
+      },
+      "complex_sub_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 3.0,
+        "max": 4.0
+      },
+      "complex_mul_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 1.0,
+        "max": 2.0
+      },
+      "complex_compare_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 4.0,
+        "max": 6.0
+      },
+      "complex_shift_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 2.0,
+        "max": 2.0
+      },
+      "complex_mux_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 1.0,
+        "max": 1.0
+      },
+      "complex_concat_ops": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 2.0,
+        "max": 4.0
+      },
+      "complex_always_blocks": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 1.0,
+        "max": 1.0
+      },
+      "complex_proc_assigns": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 10.0,
+        "max": 14.0
+      },
+      "complex_case_branches": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 6.0,
+        "max": 7.0
+      },
+      "complex_lines": {
+        "min": 7.0,
+        "p01": 7.0,
+        "p99": 43.0,
+        "max": 46.0
+      },
+      "complex_chars": {
+        "min": 104.0,
+        "p01": 117.0,
+        "p99": 1532.61,
+        "max": 1617.0
+      },
+      "bitwidth_avg": {
+        "min": 1.0,
+        "p01": 1.0,
+        "p99": 32.0,
+        "max": 32.0
+      },
+      "bitwidth_max": {
+        "min": 1.0,
+        "p01": 1.0,
+        "p99": 32.0,
+        "max": 32.0
+      },
+      "mem_array_count": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 1.0,
+        "max": 1.0
+      },
+      "mem_total_bits": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 384.0,
+        "max": 512.0
+      },
+      "mem_mux_tree_bits": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 368.0,
+        "max": 496.0
+      },
+      "est_mul_bit_area": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 1024.0,
+        "max": 1024.0
+      },
+      "est_add_sub_bit_work": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 96.0,
+        "max": 96.0
+      },
+      "est_var_shift_work": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+      },
+      "est_seq_ff_bits": {
+        "min": 0.0,
+        "p01": 0.0,
+        "p99": 17.0,
+        "max": 17.0
+      }
+    },
+    "target_bounds": {
+      "min": 0.0,
+      "median": 22.0,
+      "mean": 182.55142857142857,
+      "max": 1779.0
+    }
+  },
+  "label_contract": {
+    "unit": "generic_yosys_cells",
+    "unit_display": "generic synthesized cells",
+    "definition": "Hierarchy-inclusive Yosys technology-independent cell count from `read_verilog -sv; synth -top <module>; stat` (no Liberty .lib mapping).",
+    "source_method": "yosys",
+    "liberty_mapped": false
+  },
+  "structural_estimator": {
+    "target_scope": "asic",
+    "method": "Yosys RTL lowering before ABC mapping (`synth -noabc`) via `stat -json` leaf primitive count",
+    "mux_dual_var_alpha": 0.0,
+    "selection_basis": "Retained raw synth -noabc (alpha=0.0) over Dev-fitted alpha=1.1879 because calibration regressed unseen Val families (15.03 -> 50.81 MAE) and zero/tiny primitives."
+  },
+  "dataset": {
+    "features_sha256": "7e7f2b9981e05b5dc1c1a1e042b79b9e6199ecafc3eebf979c89322b63e7e904",
+    "labels_sha256": "0a842d130fd9a361a2ce103606416b2d7b739f107b217bff50503515ce09baae",
+    "total_samples": 500,
+    "split_sizes": {
+      "train": 350,
+      "val": 75,
+      "test": 75
+    },
+    "split_methodology": "Random 70/15/15 train/val/test split with seed=42 (plus 5-fold KFold and template-family GroupKFold CV)",
+    "seed": 42
+  },
+  "metrics_summary": {
+    "synthetic_test": {
+      "mse": 1946.489603156953,
+      "rmse": 44.119039009898586,
+      "mae": 20.933592432152746,
+      "median_ae": 4.436450918964077,
+      "r2": 0.9820152945897149
+    },
+    "synthetic_val": {
+      "mse": 5740.361536048613,
+      "rmse": 75.76517363570557,
+      "mae": 40.63313718760312,
+      "median_ae": 9.050761904761906,
+      "r2": 0.9642888290877014
+    },
+    "synthetic_train": {
+      "mse": 1109.3534266659651,
+      "rmse": 33.30695763149143,
+      "mae": 16.323941554293285,
+      "median_ae": 4.1173125000000095,
+      "r2": 0.9906729598551527
+    },
+    "mean_baseline_test": {
+      "train_mean_prediction": 182.55142857142857,
+      "mse": 110934.76974965988,
+      "rmse": 333.0687162578615,
+      "mae": 217.1349714285714,
+      "r2": -0.024988343359035214
+    }
+  },
+  "tool_versions": {
+    "python": "3.13.14",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "scikit_learn": "1.9.0",
+    "shap": "0.51.0",
+    "yosys": "Yosys 0.67+84 (git sha1 e2c27aaaf, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 13.2.1)",
+    "iverilog": "Icarus Verilog version 14.0 (devel) (s20260301-318-gf0b6d3add-dirty)"
+  }
+}

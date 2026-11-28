@@ -1,22 +1,18 @@
 module rtl_module_13 (
-input wire [7:0] in_0,
-    input wire [7:0] in_1,
-    input wire [7:0] in_2,
-    output wire [7:0] out_0,
-    output wire [15:0] out_1
+    input wire clk,
+    input wire rst,
+    input wire we,
+    input wire [1:0] addr,
+    input wire [15:0] din,
+    output reg [15:0] dout
 );
-
-    // Arithmetic logic
-    wire [7:0] tmp_0;
-    wire [7:0] tmp_1;
-    wire [7:0] tmp_2;
-    wire [7:0] tmp_3;
-
-    assign tmp_0 = tmp_1 + tmp_2;
-    assign tmp_1 = tmp_1 - tmp_0;
-    assign tmp_2 = tmp_3 * in_2;
-    assign tmp_3 = tmp_2 + tmp_3;
-    assign out_0 = tmp_2 * tmp_1;
-    assign out_1 = tmp_2 + tmp_3;
-
+    reg [15:0] mem [0:3];
+    always @(posedge clk) begin
+        if (rst) begin
+            dout <= 16'b0;
+        end else begin
+            if (we) mem[addr] <= din;
+            dout <= mem[addr];
+        end
+    end
 endmodule

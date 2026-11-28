@@ -1,0 +1,51 @@
+{
+   "creator": "Yosys 0.67+84 (git sha1 e2c27aaaf, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 13.2.1)",
+   "invocation": "stat -json ",
+   "modules": {
+      "\\streaming_daq_top": {
+         "num_wires":         564,
+         "num_wire_bits":     1590,
+         "num_pub_wires":     564,
+         "num_pub_wire_bits": 1590,
+         "num_ports":         10,
+         "num_port_bits":     27,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         779,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "$scopeinfo": 3,
+            "CCU2C": 94,
+            "DP16KD": 1,
+            "L6MUX21": 30,
+            "LUT4": 290,
+            "PFUMX": 76,
+            "TRELLIS_FF": 285
+         }
+      }
+   },
+      "design": {
+         "num_wires":         564,
+         "num_wire_bits":     1590,
+         "num_pub_wires":     564,
+         "num_pub_wire_bits": 1590,
+         "num_ports":         10,
+         "num_port_bits":     27,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         779,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "$scopeinfo": 3,
+            "CCU2C": 94,
+            "DP16KD": 1,
+            "L6MUX21": 30,
+            "LUT4": 290,
+            "PFUMX": 76,
+            "TRELLIS_FF": 285
+         }
+      }
+}
+

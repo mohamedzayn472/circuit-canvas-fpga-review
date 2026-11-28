@@ -1,43 +1,131 @@
 {
+  "run_id": "run-20261127T163247Z-19275650",
   "k_folds": 5,
+  "total_samples": 500,
+  "splitter": "KFold(n_splits=5, shuffle=True, random_state=42)",
+  "label_unit": "generic_yosys_cells",
+  "num_features": 32,
   "metrics": {
-    "r2_mean": -0.12393192395009897,
-    "r2_std": 0.09665575992598238,
-    "mae_mean": 37.90869066351615,
-    "mae_std": 2.8949045913172915,
-    "rmse_mean": 49.32466768574661,
-    "rmse_std": 5.7207964371323365
+    "r2_mean": 0.9664866020591149,
+    "r2_std": 0.017155889243981107,
+    "mae_mean": 30.2914810537411,
+    "mae_std": 5.7830415702909495,
+    "rmse_mean": 62.182833609154486,
+    "rmse_std": 17.603416749240193,
+    "mean_baseline_r2_mean": -0.009628589262211662,
+    "mean_baseline_mae_mean": 226.34946
   },
   "per_fold": [
     {
       "fold": 1,
-      "r2": -0.0696532404333865,
-      "mae": 41.72912627724313,
-      "rmse": 58.515070753518636
+      "train_size": 400,
+      "val_size": 100,
+      "r2": 0.9808118525866667,
+      "mae": 25.196592838388163,
+      "rmse": 52.10097092711577,
+      "mean_baseline_r2": -0.0017557142711082108,
+      "mean_baseline_mae": 239.94799999999998
     },
     {
       "fold": 2,
-      "r2": -0.3166552887906262,
-      "mae": 35.43539076229652,
-      "rmse": 42.54915410634599
+      "train_size": 400,
+      "val_size": 100,
+      "r2": 0.9827550347611504,
+      "mae": 25.920505485596546,
+      "rmse": 45.94066552615927,
+      "mean_baseline_r2": -0.005448341619866515,
+      "mean_baseline_mae": 219.47535
     },
     {
       "fold": 3,
-      "r2": -0.06780273361019962,
-      "mae": 37.345128963252925,
-      "rmse": 48.272456197977846
+      "train_size": 400,
+      "val_size": 100,
+      "r2": 0.9589432277702564,
+      "mae": 29.080871088630555,
+      "rmse": 61.26123593050434,
+      "mean_baseline_r2": -0.01211111595280645,
+      "mean_baseline_mae": 211.42125000000007
     },
     {
       "fold": 4,
-      "r2": -0.08928581260054802,
-      "mae": 40.72352387015762,
-      "rmse": 52.59496580701394
+      "train_size": 400,
+      "val_size": 100,
+      "r2": 0.9365333833020759,
+      "mae": 41.273095167532304,
+      "rmse": 95.9543196251181,
+      "mean_baseline_r2": -0.027698598188305334,
+      "mean_baseline_mae": 250.98800000000006
     },
     {
       "fold": 5,
-      "r2": -0.07626254431573454,
-      "mae": 34.310283444630535,
-      "rmse": 44.691691563876645
+      "train_size": 400,
+      "val_size": 100,
+      "r2": 0.9733895118754248,
+      "mae": 29.986340688557945,
+      "rmse": 55.65697603687497,
+      "mean_baseline_r2": -0.0011291762789717996,
+      "mean_baseline_mae": 209.9147
     }
-  ]
+  ],
+  "group_kfold_by_template_family": [
+    {
+      "fold": 1,
+      "held_out_families": [
+        "combinational_boolean_dag"
+      ],
+      "val_size": 96,
+      "r2": -0.6782073663244843,
+      "mae": 34.750979450381784,
+      "rmse": 51.09187796642852,
+      "mean_baseline_mae": 193.3278155940594
+    },
+    {
+      "fold": 2,
+      "held_out_families": [
+        "arithmetic_datapath"
+      ],
+      "val_size": 72,
+      "r2": -2.445900725379962,
+      "mae": 239.05489848250693,
+      "rmse": 372.16820144591674,
+      "mean_baseline_mae": 153.45054517133954
+    },
+    {
+      "fold": 3,
+      "held_out_families": [
+        "connectivity_and_constants",
+        "scalar_and_narrow_primitives"
+      ],
+      "val_size": 105,
+      "r2": -148.5828141379181,
+      "mae": 12.983411844636844,
+      "rmse": 23.089507583088697,
+      "mean_baseline_mae": 225.08065099457502
+    },
+    {
+      "fold": 4,
+      "held_out_families": [
+        "behavioral_control_mux",
+        "sequential_registers_counters"
+      ],
+      "val_size": 113,
+      "r2": 0.4690465151476353,
+      "mae": 57.16204651713756,
+      "rmse": 85.34059881361077,
+      "mean_baseline_mae": 164.3804623722302
+    },
+    {
+      "fold": 5,
+      "held_out_families": [
+        "datapath_multipliers",
+        "memory_sync_ram"
+      ],
+      "val_size": 114,
+      "r2": -0.7479751781188495,
+      "mae": 504.76652865908454,
+      "rmse": 706.0664443245082,
+      "mean_baseline_mae": 527.7595218616489
+    }
+  ],
+  "model_sha256": "8bb80b14a75d46b9efe51b9c45a71c12edf12e4f35649c96e20bee7e8d62d7ac"
 }

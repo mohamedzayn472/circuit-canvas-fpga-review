@@ -1,17 +1,13 @@
 module rtl_module_479 (
-input wire [15:0] in_0,
-    input wire [15:0] in_1,
-    output wire [15:0] out_0,
-    output wire [16:0] out_1
+    input wire clk,
+    input wire we,
+    input wire [2:0] addr,
+    input wire [11:0] din,
+    output reg [11:0] dout
 );
-
-    // Arithmetic logic
-    wire [15:0] tmp_0;
-    wire [15:0] tmp_1;
-
-    assign tmp_0 = tmp_1 + in_0;
-    assign tmp_1 = tmp_1 + in_1;
-    assign out_0 = tmp_0 + tmp_1;
-    assign out_1 = tmp_1 - tmp_0;
-
+    reg [11:0] mem [0:7];
+    always @(posedge clk) begin
+        if (we) mem[addr] <= din;
+        dout <= mem[addr];
+    end
 endmodule

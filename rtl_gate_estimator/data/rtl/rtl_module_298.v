@@ -1,60 +1,26 @@
 module rtl_module_298 (
-input wire [3:0] in_0,
-    input wire [4:0] in_1,
-    input wire [4:0] in_2,
-    input wire [2:0] in_3,
-    input wire [7:0] in_4,
-    input wire [5:0] in_5,
-    input wire [2:0] in_6,
-    input wire [3:0] in_7,
-    output wire [6:0] out_0,
-    output wire [1:0] out_1,
-    output wire [7:0] out_2,
-    output wire [4:0] out_3
+    input wire [3:0] in_0,
+    input wire [3:0] in_1,
+    input wire [3:0] in_2,
+    input wire sel,
+    output reg [3:0] out_0,
+    output reg [3:0] out_1
 );
 
-    // Internal signals
-    wire [6:0] sig_0;
-    wire [4:0] sig_1;
-    wire [5:0] sig_2;
-    wire [4:0] sig_3;
-    wire [5:0] sig_4;
-    wire [5:0] sig_5;
-    wire [7:0] sig_6;
-    wire [1:0] sig_7;
-    wire [2:0] sig_8;
-    wire [7:0] sig_9;
-    wire [3:0] sig_10;
-    wire [1:0] sig_11;
-    wire [7:0] sig_12;
-    wire [4:0] sig_13;
-    wire [2:0] sig_14;
-    wire [7:0] sig_15;
-    wire [1:0] sig_16;
-    wire [3:0] sig_17;
-    wire [2:0] sig_18;
-    wire [2:0] sig_19;
-
-    // Logic assignments
-    assign out_0 = ((sig_17 | sig_5) | sig_0);
-    assign out_1 = (~(~sig_9));
-    assign out_2 = (sig_0 & (~((in_7 ^ (sig_6 & (sig_2 ^ (~((~sig_13) | sig_15))))) | sig_14)));
-    assign out_3 = ((~((~((~(((sig_2 & (~(~(sig_13 | sig_10)))) | sig_0) & sig_18)) | sig_9)) & sig_5)) | sig_8);
-    assign sig_7 = (~((~((~(((~((~(~(sig_18 & sig_5))) | sig_3)) | sig_14) | in_0)) | in_0)) | sig_2));
-    assign sig_6 = (~(((~(in_7 | (~((~(~((~(sig_16 | sig_13)) & out_3))) & sig_14)))) ^ sig_14) | sig_4));
-    assign sig_14 = ((~(sig_5 | (~(sig_15 & in_3)))) & out_1);
-    assign sig_7 = (sig_9 | (~(sig_4 & out_2)));
-    assign out_3 = (~((sig_18 ^ (in_1 & (sig_15 | out_1))) & in_1));
-    assign sig_1 = (sig_12 | (sig_7 | ((~(in_7 & (~(in_5 | out_2)))) & sig_9)));
-    assign sig_1 = (out_0 | ((out_1 & sig_12) | in_7));
-    assign sig_0 = ((sig_10 | (sig_19 & in_3)) | out_1);
-    assign sig_5 = (~((((in_0 | (sig_13 & ((~(~(out_3 & sig_19))) & out_3))) & in_6) ^ in_2) | out_0));
-    assign sig_7 = (~(~(in_6 & (sig_19 ^ (~((~sig_0) | out_0))))));
-    assign sig_3 = (~((sig_8 | (sig_12 & (sig_9 ^ sig_6))) | sig_1));
-    assign sig_12 = (~(sig_18 | (((~(sig_4 & sig_10)) ^ sig_16) | in_2)));
-    assign out_3 = (~((out_0 ^ (~(out_0 & (sig_10 ^ (~(sig_1 ^ (~((in_5 & in_3) & sig_19)))))))) | sig_12));
-    assign sig_15 = ((sig_5 | sig_9) & in_7);
-    assign sig_8 = (~((~((~(out_0 & (~(sig_8 & sig_1)))) | sig_9)) | sig_10));
-    assign out_0 = (sig_6 | (~(sig_0 ^ (sig_3 & (~(sig_17 & (~sig_15)))))));
-
+    always @(*) begin
+        case (sel)
+            1'd0: begin
+                out_0 = in_1 ^ in_2;
+                out_1 = in_1 ^ in_0;
+            end
+            1'd1: begin
+                out_0 = in_2 + in_0;
+                out_1 = in_0 - in_2;
+            end
+            default: begin
+                out_0 = 4'b0;
+                out_1 = 4'b0;
+            end
+        endcase
+    end
 endmodule

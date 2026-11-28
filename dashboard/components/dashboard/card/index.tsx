@@ -1,6 +1,5 @@
 import React from "react";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Bullet } from "@/components/ui/bullet";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 interface DashboardCardProps extends Omit<React.ComponentProps<typeof Card>, "title"> {
@@ -11,5 +10,13 @@ interface DashboardCardProps extends Omit<React.ComponentProps<typeof Card>, "ti
 }
 
 export default function DashboardCard({ title, addon, intent = "default", children, className, ...props }: DashboardCardProps) {
-  return <Card className={cn("obs-data-card", className)} {...props}><CardHeader className="flex items-center justify-between"><CardTitle className="flex items-center gap-2.5"><Bullet variant={intent} />{title}</CardTitle>{addon && <div>{addon}</div>}</CardHeader><CardContent className="flex-1 relative">{children}</CardContent></Card>;
+  return (
+    <Card className={cn("obs-data-card", className)} {...props}>
+      <CardHeader className="flex items-center justify-between">
+        <h2 className={cn("text-sm font-semibold", intent === "success" && "text-success")}>{title}</h2>
+        {addon && <div>{addon}</div>}
+      </CardHeader>
+      <CardContent className="flex-1 relative">{children}</CardContent>
+    </Card>
+  );
 }

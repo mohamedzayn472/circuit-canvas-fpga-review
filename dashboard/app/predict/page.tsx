@@ -1,307 +1,686 @@
 "use client";
-/* Circuit Canvas: preserve every live inference interaction while presenting source, proof, and PPA evidence as connected drafting-board modules. */
-import { useEffect, useRef, useState } from "react";
+/* Circuit Canvas: immutable run binding, elaboration-first inference, and verified proof evidence. */
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import Link from "next/link";
 import DashboardPageLayout from "@/components/dashboard/layout";
+import { DEMO_VERILOG } from "@/lib/demo-rtl";
+import { buildMarkdownReport, getExplanation, getOptimizationAssessmentFromRun, type CompletedRunRecord } from "@/lib/run-report";
 import ProcessorIcon from "@/components/icons/proccesor";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import NumberFlow from "@number-flow/react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, BadgeCheck, Check, Clipboard, Code2, FileDown, FileText, Info, Lightbulb, Sparkles, Upload } from "lucide-react";
+import { AlertCircle, Download, FileCode2, Play, RotateCcw, Upload } from "lucide-react";
+import { compareEstimateToMeasured, formatMeasurement, HISTORY_KEY, readHistory, type HistoryEntry } from "@/lib/run-history";
+import {
+  ALLOWED_TARGETS,
+  MAX_SOURCE_BYTES,
+  TARGET_INFO,
+  type PredictApiErrorResponse,
+  type PredictApiSuccessResponse,
+  type ShapContribution,
+  type TargetId,
+} from "@/lib/predict-contract";
 
-const DEMO_VERILOG = `module ripple_adder_4bit (
-  input  wire [3:0] a,
-  input  wire [3:0] b,
-  input  wire       cin,
-  output wire [3:0] sum,
-  output wire       cout
-);
-  wire [3:0] carry;
-  assign {cout, sum[0]} = a[0] + b[0] + cin;
-  assign {carry[0], sum[1]} = a[1] + b[1] + carry[0];
-  assign {carry[1], sum[2]} = a[2] + b[2] + carry[1];
-  assign {carry[2], sum[3]} = a[3] + b[3] + carry[2];
-endmodule`;
+const LEGACY_BROKEN_ADDER_FRAGMENT = "assign {cout, sum[0]} = a[0] + b[0] + cin;";
 
-// --- SHAP HEATMAP HIGHLIGHTING LOGIC ---
-function renderHighlightedCode(code: string, topFeature: string, shapImpact: number | undefined) {
-  if (!topFeature || typeof shapImpact !== "number" || shapImpact >= 0) return code;
-
-  // Only highlight if it's a negative impact (unoptimized)
-  const lines = code.split("\n");
-  const featureLower = topFeature.toLowerCase();
-
-  // Heuristics to map structural feature names to code lines
-  let regex: RegExp | null = null;
-  if (featureLower.includes("xor")) regex = /\^|xor/i;
-  else if (featureLower.includes("and") || featureLower.includes("nand")) regex = /&|and|nand/i;
-  else if (featureLower.includes("or") || featureLower.includes("nor")) regex = /\||or|nor/i;
-  else if (featureLower.includes("wire")) regex = /wire\s+/i;
-  else if (featureLower.includes("assign")) regex = /assign\s+/i;
-
-  if (!regex) return code;
-
-  return lines.map((line, i) => {
-    if (regex && regex.test(line)) {
-      return (
-        <div key={i} style={{ backgroundColor: "rgba(239, 68, 68, 0.2)", borderLeft: "2px solid #ef4444", paddingLeft: "4px", margin: "2px 0", borderRadius: "0 4px 4px 0" }}>
-          {line}
-        </div>
-      );
-    }
-    return <div key={i} style={{ paddingLeft: "6px", margin: "2px 0" }}>{line}</div>;
-  });
-}
-// ---------------------------------------
-
-type ShapItem = { feature?: string; importance?: number; raw_value?: number; [key: string]: unknown };
-type PredictApiResponse = {
-  success?: boolean;
-  error?: string;
-  gateCount?: number;
-  features?: Record<string, number>;
-  shapValues?: ShapItem[];
-  optimization_status?: "rewrite_available" | "no_measurable_improvement" | "candidate_unverified" | "synthesis_attention";
-  optimizable?: boolean;
-  optimized_code?: string;
-  diff?: string;
-  functional_equivalence?: string;
-  impact?: {
-    area?: { cell_count?: { baseline: number; optimized: number; delta_pct: number } };
-    timing?: { logic_levels?: { baseline: number; optimized: number; delta_pct: number } };
-  };
-  transformations_applied?: Array<{ rule: string; location: string; rationale: string }>;
-  warnings?: string[];
-  synthesisDiagnostics?: { baseline?: string; optimized?: string };
-  boundedVerification?: { status?: "PASS" | "FAIL" | "SKIPPED" | "UNVERIFIED"; method?: string; reason?: string; input_bits?: number; vector_count?: number };
-};
-type HistoryEntry = { id: string; name: string; timestamp: string; gateCount: number; topFeature: string; code: string };
-type InstrumentTab = "observation" | "explanation" | "optimization" | "evidence" | "report" | "history";
-type OptimizationAssessment = { status: "awaiting" | "rewrite-available" | "no-measurable-improvement" | "candidate-unverified" | "synthesis-attention"; title: string; summary: string; changes: string[]; optimizedCode?: string };
-type InferenceStage = "idle" | "capture" | "structure" | "evidence";
-
-function isValidVerilogFile(name: string) { const lower = name.toLowerCase(); return lower.endsWith(".v") || lower.endsWith(".sv"); }
-
-function extractModuleName(code: string): string | null {
-  const match = code.match(/\bmodule\s+([A-Za-z_][A-Za-z0-9_$]*)/);
-  return match ? match[1] : null;
+function isValidVerilogFile(name: string) {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".v") || lower.endsWith(".sv");
 }
 
-function deriveDisplayName(code: string, uploadedFileName: string | null): string {
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+function extractModuleNamesFromDraft(code: string): string[] {
+  const stripped = code.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const matches = Array.from(stripped.matchAll(/\bmodule\s+([A-Za-z_][A-Za-z0-9_$]*)/g));
+  return Array.from(new Set(matches.map((m) => m[1])));
+}
+
+function deriveDraftDisplayName(code: string, uploadedFileName: string | null): string {
   if (uploadedFileName) return uploadedFileName;
-  const moduleName = extractModuleName(code);
-  return moduleName ? `${moduleName}.v` : "untitled_module.v";
+  const names = extractModuleNamesFromDraft(code);
+  return names[0] ? `${names[0]}.v` : "untitled_module.v";
 }
 
-function getExplanation(feature: string, importance?: number) {
-  const direction = typeof importance === "number" && importance < 0 ? "reduced" : "increased";
-  const normalized = feature.toLowerCase();
-  if (normalized.includes("chars") || normalized.includes("lines")) return { title: "Expression density is the primary driver", summary: `The model found source-complexity signal “${feature}” to have ${direction} this estimate most strongly.`, action: "Review long expressions and repeated boolean terms. Factoring shared intermediates can make the RTL easier to inspect and may change the structural feature profile." };
-  if (normalized.includes("nand") || normalized.includes("nor") || normalized.includes("xor")) return { title: "Operator composition drives the estimate", summary: `The model assigned the largest contribution to “${feature}”, a logic-operator signal that ${direction} the estimated NAND2-equivalent count.`, action: "Inspect repeated operator trees for shareable subexpressions. Confirm any refactor with synthesis, because model attribution explains this estimate rather than proving post-synthesis area savings." };
-  if (normalized.includes("wire") || normalized.includes("instance")) return { title: "Structural connectivity is the primary driver", summary: `The returned structural signal “${feature}” had the largest model contribution and ${direction} the estimate.`, action: "Review intermediate nets and module boundaries for unnecessary fan-out or duplicated local structure, then compare the revised source through the same inference flow." };
-  return { title: "Model evidence is led by a structural feature", summary: `The feature “${feature}” ${direction} the estimate most strongly in this run.`, action: "Use the returned attribution and extracted-feature sections below to identify which source constructs should be reviewed first." };
+function safeStorageGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
-function getOptimizationAssessmentFromApi(apiResponse: PredictApiResponse | null): OptimizationAssessment {
-  if (!apiResponse) {
-    return {
-      status: "awaiting",
-      title: "Awaiting analysis",
-      summary: "Run a live estimate to receive an evidence-aware source assessment.",
-      changes: [],
-    };
+function safeStorageSet(key: string, value: string): boolean {
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
   }
+}
 
-  const synthesisDiagnostic = apiResponse.synthesisDiagnostics
-    ? Object.values(apiResponse.synthesisDiagnostics).filter(Boolean).join(" ")
-    : "";
-  const changes = [
-    ...(apiResponse.transformations_applied?.map((transformation) => `${transformation.rule}: ${transformation.rationale} (${transformation.location})`) || []),
-    ...(apiResponse.warnings || []),
-  ];
-  const area = apiResponse.impact?.area?.cell_count;
-  const timing = apiResponse.impact?.timing?.logic_levels;
-  const boundedVerification = apiResponse.boundedVerification;
-  if (area) changes.push(`Yosys cell-count evidence: ${area.baseline} → ${area.optimized} cells (${area.delta_pct > 0 ? "+" : ""}${area.delta_pct}%).`);
-  if (timing) changes.push(`Yosys logic-depth evidence: ${timing.baseline} → ${timing.optimized} levels (${timing.delta_pct > 0 ? "+" : ""}${timing.delta_pct}%).`);
-  if (boundedVerification?.status === "PASS") changes.push(`Independent exhaustive verification: PASS across ${boundedVerification.vector_count ?? 0} of ${boundedVerification.vector_count ?? 0} primary-input vectors${boundedVerification.input_bits !== undefined ? ` (${boundedVerification.input_bits} input bits)` : ""}.`);
-  if (boundedVerification?.status === "SKIPPED") changes.push(`Independent exhaustive verification: not applicable (${boundedVerification.reason ?? "outside the bounded combinational domain"}). Formal equivalence remains required.`);
-  if (boundedVerification?.status === "FAIL" || boundedVerification?.status === "UNVERIFIED") changes.push(`Independent exhaustive verification: ${boundedVerification.status} (${boundedVerification.reason ?? "candidate withheld"}).`);
-
-  if (apiResponse.optimizable && apiResponse.optimized_code) {
-    if (apiResponse.functional_equivalence !== "PASS") {
-      changes.push(`Equivalence check status: ${apiResponse.functional_equivalence}`);
-    }
-
-    return {
-      status: "rewrite-available",
-      title: synthesisDiagnostic ? "A candidate rewrite needs synthesis review" : "A verified RTL rewrite is available",
-      summary: synthesisDiagnostic
-        ? `AICHD retained the model estimate and source rewrite, but Yosys could not produce complete PPA evidence. Functional Equivalence: ${apiResponse.functional_equivalence}.`
-        : `AICHD generated a candidate from the submitted supported RTL, proved equivalence with Yosys, and retained it because it improved measured synthesis evidence. Independent bounded simulation is also required when applicable. Functional Equivalence: ${apiResponse.functional_equivalence}.`,
-      changes: synthesisDiagnostic ? [...changes, `Synthesis diagnostic: ${synthesisDiagnostic}`] : changes,
-      optimizedCode: apiResponse.optimized_code,
-    };
+function safeStorageRemove(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore when browser storage is disabled
   }
-
-  if (apiResponse.optimization_status === "candidate_unverified") {
-    return {
-      status: "candidate-unverified",
-      title: "Candidate withheld pending proof",
-      summary: "AICHD generated a structural candidate but did not expose corrected RTL because a required verification gate did not establish equivalence. The submitted source remains authoritative.",
-      changes: changes.length ? changes : ["No automatic source change was applied."],
-    };
-  }
-
-  if (synthesisDiagnostic || apiResponse.optimization_status === "synthesis_attention") {
-    return {
-      status: "synthesis-attention",
-      title: "ML estimate available; synthesis needs attention",
-      summary: "The model estimate and explanatory evidence are valid, but Yosys could not complete the synthesis-validation path. Review the diagnostic before treating PPA data as available.",
-      changes: [...changes, ...(synthesisDiagnostic ? [`Synthesis diagnostic: ${synthesisDiagnostic}`] : [])],
-    };
-  }
-
-  return {
-    status: "no-measurable-improvement",
-    title: "No measurable safe improvement found",
-    summary: "AICHD did not apply corrected RTL because the supported synthesis-derived candidate did not reduce cell count or logic depth. This is a measured result for the selected target, not a claim that the source is globally optimal.",
-    changes: changes.length ? changes : ["No verified candidate was generated for this supported design."],
-  };
 }
 
 export default function PredictTool() {
   const [code, setCode] = useState(DEMO_VERILOG);
-  const [target, setTarget] = useState("asic");
+  const [target, setTarget] = useState<TargetId>("asic");
+  const [selectedTopModule, setSelectedTopModule] = useState<string>("");
+  const [detectedModules, setDetectedModules] = useState<string[]>(["ripple_adder_4bit"]);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [hasResult, setHasResult] = useState(false);
-  const [runStage, setRunStage] = useState<InferenceStage>("idle");
-  const [gateCount, setGateCount] = useState(0);
-  const [shapData, setShapData] = useState<ShapItem[]>([]);
-  const [features, setFeatures] = useState<Record<string, number>>({});
-  const [apiResponse, setApiResponse] = useState<PredictApiResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<InstrumentTab>("observation");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [compilerDetails, setCompilerDetails] = useState<Record<string, string>>({});
+  const [completedRun, setCompletedRun] = useState<CompletedRunRecord | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [reportAction, setReportAction] = useState<"idle" | "copied" | "downloaded">("idle");
-  const [optimizationAction, setOptimizationAction] = useState<"idle" | "copied">("idle");
+  const [reportAction, setReportAction] = useState<"idle" | "copied" | "downloaded" | "copy_error">("idle");
+  const [optimizationAction, setOptimizationAction] = useState<"idle" | "copied" | "copy_error">("idle");
+  const [storageNotice, setStorageNotice] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const reduceMotion = useReducedMotion();
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const activeRequestTokenRef = useRef(0);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const lineNumbersRef = useRef<HTMLDivElement>(null);
+  const syntaxRef = useRef<HTMLPreElement>(null);
+  const diagnosticRef = useRef<HTMLDetailsElement>(null);
+  const [storageLoaded, setStorageLoaded] = useState(false);
 
   useEffect(() => {
-    const savedDraft = window.localStorage.getItem("aichd-observatory-draft");
-    const savedHistory = window.localStorage.getItem("aichd-observatory-history");
-    const savedTarget = window.localStorage.getItem("aichd-observatory-target");
-    if (savedDraft) setCode(savedDraft);
-    if (savedTarget) setTarget(savedTarget);
-    if (savedHistory) { try { setHistory(JSON.parse(savedHistory) as HistoryEntry[]); } catch { window.localStorage.removeItem("aichd-observatory-history"); } }
+    const savedDraft = safeStorageGet("aichd-observatory-draft");
+    const savedHistory = readHistory();
+    const savedTarget = safeStorageGet("aichd-observatory-target");
+
+    if (savedDraft) {
+      if (savedDraft.includes(LEGACY_BROKEN_ADDER_FRAGMENT)) {
+        setCode(DEMO_VERILOG);
+        safeStorageSet("aichd-observatory-draft", DEMO_VERILOG);
+      } else {
+        setCode(savedDraft);
+        setDetectedModules(extractModuleNamesFromDraft(savedDraft));
+      }
+    }
+    if (savedTarget && (ALLOWED_TARGETS as readonly string[]).includes(savedTarget)) {
+      setTarget(savedTarget as TargetId);
+    }
+    const draftKey = new URLSearchParams(window.location.search).get("draft");
+    const savedRun = savedHistory.find(run => run.key === draftKey);
+    if (savedRun) {
+      setCode(savedRun.code);
+      setUploadedFileName(savedRun.name ?? null);
+      setDetectedModules(extractModuleNamesFromDraft(savedRun.code));
+      setSelectedTopModule(savedRun.topModule ?? "");
+      if (savedRun.target && ALLOWED_TARGETS.includes(savedRun.target)) setTarget(savedRun.target);
+    }
+    setHistory(savedHistory);
+    setStorageLoaded(true);
+    return () => {
+      activeRequestTokenRef.current += 1;
+      abortControllerRef.current?.abort();
+    };
   }, []);
-  useEffect(() => { window.localStorage.setItem("aichd-observatory-draft", code); }, [code]);
-  useEffect(() => { window.localStorage.setItem("aichd-observatory-target", target); }, [target]);
-  useEffect(() => { window.localStorage.setItem("aichd-observatory-history", JSON.stringify(history)); }, [history]);
+
+  useEffect(() => {
+    if (storageLoaded && !safeStorageSet("aichd-observatory-draft", code)) {
+      setStorageNotice("Browser storage is unavailable or full. Draft changes will not persist.");
+    }
+  }, [code, storageLoaded]);
+
+  useEffect(() => {
+    if (storageLoaded) safeStorageSet("aichd-observatory-target", target);
+  }, [target, storageLoaded]);
+
+  useEffect(() => {
+    if (storageLoaded && !safeStorageSet(HISTORY_KEY, JSON.stringify(history))) {
+      setStorageNotice("Browser storage is unavailable or full. Saved runs will not persist.");
+    }
+  }, [history, storageLoaded]);
+
+  useEffect(() => {
+    if (errorMsg && diagnosticRef.current) diagnosticRef.current.open = true;
+  }, [errorMsg]);
+
+  const cancelPendingRequest = () => {
+    activeRequestTokenRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsRunning(false);
+  };
+
+  const handleCodeChange = (nextCode: string) => {
+    cancelPendingRequest();
+    setCode(nextCode);
+    setSelectedTopModule("");
+    setDetectedModules(extractModuleNamesFromDraft(nextCode));
+    setErrorMsg(null);
+    setErrorCode(null);
+  };
+
+  const handleTargetChange = (nextTarget: TargetId) => {
+    cancelPendingRequest();
+    setTarget(nextTarget);
+    setErrorMsg(null);
+    setErrorCode(null);
+  };
+
+  const handleTopModuleChange = (nextTop: string) => {
+    cancelPendingRequest();
+    setSelectedTopModule(nextTop);
+    setErrorMsg(null);
+    setErrorCode(null);
+  };
 
   const loadFile = async (file: File) => {
-    if (!isValidVerilogFile(file.name)) { setErrorMsg(`Unsupported source "${file.name}". Choose a .v or .sv file.`); return; }
-    try { setCode(await file.text()); setUploadedFileName(file.name); setErrorMsg(null); setHasResult(false); setApiResponse(null); }
-    catch { setErrorMsg(`The source file "${file.name}" could not be read.`); }
+    cancelPendingRequest();
+    const loadToken = activeRequestTokenRef.current;
+    if (!isValidVerilogFile(file.name)) {
+      setErrorMsg(`Unsupported source “${file.name}”. Choose a .v or .sv file.`);
+      setErrorCode("invalid_rtl");
+      return;
+    }
+    if (file.size > MAX_SOURCE_BYTES) {
+      setErrorMsg(`File “${file.name}” (${file.size.toLocaleString()} bytes) exceeds the ${MAX_SOURCE_BYTES.toLocaleString()}-byte limit.`);
+      setErrorCode("payload_too_large");
+      return;
+    }
+    try {
+      const text = await file.text();
+      if (loadToken !== activeRequestTokenRef.current) return;
+      if (utf8ByteLength(text) > MAX_SOURCE_BYTES) {
+        setErrorMsg(`File “${file.name}” exceeds the ${MAX_SOURCE_BYTES.toLocaleString()}-byte limit.`);
+        setErrorCode("payload_too_large");
+        return;
+      }
+      setCode(text);
+      setUploadedFileName(file.name);
+      setSelectedTopModule("");
+      setDetectedModules(extractModuleNamesFromDraft(text));
+      setErrorMsg(null);
+      setErrorCode(null);
+    } catch {
+      if (loadToken !== activeRequestTokenRef.current) return;
+      setErrorMsg(`The source file “${file.name}” could not be read.`);
+      setErrorCode("invalid_rtl");
+    }
   };
 
   const runInference = async () => {
-    // Client-side guard: catch empty input before paying the API round-trip cost (Bug 9 fix).
     if (!code.trim()) {
-      setErrorMsg("Place Verilog on the canvas before running inference.");
+      setErrorMsg("Enter or open Verilog before running analysis.");
+      setErrorCode("invalid_rtl");
       return;
     }
-    setIsRunning(true); setErrorMsg(null); setReportAction("idle"); setOptimizationAction("idle");
-    setRunStage("capture");
-    const structureTimer = window.setTimeout(() => setRunStage("structure"), 520);
-    const evidenceTimer = window.setTimeout(() => setRunStage("evidence"), 1400);
+    const byteCount = utf8ByteLength(code);
+    if (byteCount > MAX_SOURCE_BYTES) {
+      setErrorMsg(`Source size (${byteCount.toLocaleString()} bytes) exceeds the ${MAX_SOURCE_BYTES.toLocaleString()}-byte limit.`);
+      setErrorCode("payload_too_large");
+      return;
+    }
+
+    cancelPendingRequest();
+    const requestToken = activeRequestTokenRef.current + 1;
+    activeRequestTokenRef.current = requestToken;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const submittedCode = code;
+    const submittedTarget = target;
+    const submittedFilename = deriveDraftDisplayName(submittedCode, uploadedFileName);
+    const submittedTop = selectedTopModule;
+
+    setIsRunning(true);
+    setErrorMsg(null);
+    setErrorCode(null);
+    setCompilerDetails({});
+    setReportAction("idle");
+    setOptimizationAction("idle");
+
     try {
-      const response = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, target }) });
-      const data = await response.json() as PredictApiResponse;
-      if (!response.ok || data.success === false || data.error) throw new Error(data.error ?? "Inference could not complete.");
-      const nextGateCount = data.gateCount ?? 0;
-      const nextShap = data.shapValues ?? [];
-      setGateCount(nextGateCount); setShapData(nextShap); setFeatures(data.features ?? {}); setHasResult(true); setActiveTab("observation"); setApiResponse(data);
-      const entry: HistoryEntry = { id: `${Date.now()}`, name: deriveDisplayName(code, uploadedFileName), timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), gateCount: nextGateCount, topFeature: nextShap[0]?.feature ?? "structural evidence", code };
-      // Bug 1 fix: compare trimmed code so whitespace differences from the localStorage
-      // save/restore cycle (e.g. trailing newlines) don't produce phantom duplicate entries.
-      setHistory((current) => [entry, ...current.filter((item) => item.code.trim() !== code.trim())].slice(0, 6));
-    } catch (error) { setHasResult(false); setErrorMsg(error instanceof Error ? error.message : "The inference request could not be completed."); setApiResponse(null); }
-    finally { window.clearTimeout(structureTimer); window.clearTimeout(evidenceTimer); setIsRunning(false); setRunStage("idle"); }
+      const response = await fetch("/api/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          code: submittedCode,
+          target: submittedTarget,
+          filename: submittedFilename,
+          ...(submittedTop ? { topModule: submittedTop } : {}),
+        }),
+      });
+      const payload = (await response.json()) as PredictApiSuccessResponse | PredictApiErrorResponse;
+      if (requestToken !== activeRequestTokenRef.current) return;
+
+      if (!response.ok || !payload.success) {
+        const errPayload = payload as PredictApiErrorResponse;
+        if (errPayload.availableModules?.length) {
+          setDetectedModules(errPayload.availableModules);
+        } else if (errPayload.candidateTops?.length) {
+          setDetectedModules(errPayload.candidateTops);
+        }
+        setCompletedRun(null);
+        setErrorCode(errPayload.error_code ?? "internal_error");
+        setErrorMsg(errPayload.error ?? "Inference could not complete.");
+        setCompilerDetails(errPayload.diagnostics ?? {});
+        return;
+      }
+
+      const now = new Date();
+      const record: CompletedRunRecord = {
+        id: payload.metadata.requestId,
+        requestId: payload.metadata.requestId,
+        sourceDigest: payload.metadata.sourceDigest,
+        submittedFilename: payload.metadata.submittedFilename,
+        submittedCode,
+        topModule: payload.metadata.topModule,
+        availableModules: payload.metadata.availableModules,
+        target: payload.metadata.target,
+        targetLabel: payload.metadata.targetLabel,
+        deviceFamily: payload.metadata.deviceFamily,
+        modelSha256: payload.metadata.modelSha256,
+        runId: payload.metadata.runId,
+        completedAtIso: payload.metadata.completedAt,
+        completedAtDisplay: (Number.isFinite(Date.parse(payload.metadata.completedAt)) ? new Date(payload.metadata.completedAt) : now).toLocaleString([], {
+          year: "numeric",
+          month: "short",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        response: payload,
+      };
+
+      setCompletedRun(record);
+      setDetectedModules(payload.metadata.availableModules);
+      setSelectedTopModule(payload.metadata.topModule);
+
+      const historyKey = `${record.sourceDigest}:${record.topModule}:${record.target}:${record.modelSha256}`;
+      const topFeat = payload.shapValues[0]?.feature ?? "structural evidence";
+      const entry: HistoryEntry = {
+        key: historyKey,
+        id: record.id,
+        name: record.submittedFilename,
+        topModule: record.topModule,
+        target: record.target,
+        targetLabel: record.targetLabel,
+        sourceDigest: record.sourceDigest,
+        modelSha256: record.modelSha256,
+        timestamp: record.completedAtDisplay,
+        predictedCells: payload.mlEstimate.predictedCells,
+        preAbcGenericCellEstimate: payload.preAbcGenericCellEstimate,
+        synthesizedCells: payload.measuredSynthesis.cellCount,
+        topFeature: topFeat,
+        runId: record.runId,
+        deviceFamily: record.deviceFamily,
+        estimateUnit: payload.mlEstimate.unitDisplay,
+        synthesisUnit: payload.measuredSynthesis.unitDisplay,
+        yosysVersion: payload.measuredSynthesis.yosysVersion,
+        synthesisFlow: payload.measuredSynthesis.flow,
+        logicLevels: payload.measuredSynthesis.logicLevels,
+        resources: payload.measuredSynthesis.resources,
+        equivalence: payload.optimization.functionalEquivalence,
+        proofScope: payload.optimization.boundedVerification?.status
+          ? 'Independent simulation: ' + payload.optimization.boundedVerification.status
+          : undefined,
+        code: submittedCode,
+      };
+      setHistory((prev) => [entry, ...prev.filter((item) => item.key !== historyKey)].slice(0, 8));
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (requestToken !== activeRequestTokenRef.current) return;
+      setCompletedRun(null);
+      setErrorCode("internal_error");
+      setErrorMsg(err instanceof Error ? err.message : "The inference request could not be completed.");
+    } finally {
+      if (requestToken === activeRequestTokenRef.current) {
+        abortControllerRef.current = null;
+        setIsRunning(false);
+      }
+    }
   };
 
-  const resetDraft = () => { setCode(DEMO_VERILOG); setUploadedFileName(null); setErrorMsg(null); setHasResult(false); setApiResponse(null); setReportAction("idle"); setOptimizationAction("idle"); };
-  const topFeature = shapData[0]?.feature ?? "Awaiting analysis";
-  const topImpact = shapData[0]?.importance;
-  const totalInputs = features.num_inputs ?? features.struct_num_inputs ?? 0;
-  const totalOutputs = features.num_outputs ?? features.struct_num_outputs ?? 0;
-  const totalWires = features.num_wires ?? features.struct_num_wires ?? 0;
-  const explanation = getExplanation(topFeature, topImpact);
-  const optimization = getOptimizationAssessmentFromApi(apiResponse);
-  const stageLabel = runStage === "capture" ? "Reading source" : runStage === "structure" ? "Extracting structure" : runStage === "evidence" ? "Calibrating evidence" : "Ready";
-  const reportText = hasResult ? [
-    "# AICHD RTL Gate Estimation Report", `Generated: ${new Date().toLocaleString()}`, `Source: ${deriveDisplayName(code, uploadedFileName)}`, "",
-    "## Gate estimate", `${gateCount} NAND2-equivalent gates`, "", "## Detailed explanation", explanation.title, explanation.summary, `Review guidance: ${explanation.action}`, "", "## RTL optimization assessment", optimization.title, optimization.summary, ...optimization.changes.map((change) => `- ${change}`), "",
-    "## Extracted structure", ...Object.entries(features).map(([key, value]) => `- ${key}: ${value}`), "", "## Returned feature contributions", ...shapData.map((item) => `- ${item.feature ?? "feature"}: ${typeof item.importance === "number" ? item.importance.toFixed(6) : "n/a"}`), "",
-    "## Interpretation boundary", "This report explains the current AICHD model estimate from source-derived features. It is not a substitute for technology-mapped synthesis or physical implementation analysis.",
-  ].join("\n") : "";
+  const resetDraft = () => {
+    cancelPendingRequest();
+    setCode(DEMO_VERILOG);
+    setUploadedFileName(null);
+    setSelectedTopModule("");
+    setDetectedModules(["ripple_adder_4bit"]);
+    setErrorMsg(null);
+    setErrorCode(null);
+    setReportAction("idle");
+    setOptimizationAction("idle");
+  };
+
+  const clearLocalData = () => {
+    cancelPendingRequest();
+    setHistory([]);
+    safeStorageRemove("aichd-observatory-history");
+    safeStorageRemove("aichd-observatory-draft");
+    safeStorageRemove("aichd-observatory-target");
+    setCompletedRun(null);
+    setCode(DEMO_VERILOG);
+    setUploadedFileName(null);
+    setTarget("asic");
+    setSelectedTopModule("");
+    setDetectedModules(["ripple_adder_4bit"]);
+    setErrorMsg(null);
+    setErrorCode(null);
+    setStorageNotice("Cleared retained RTL draft and local observation history from browser storage.");
+  };
+
+  const isDraftDirty = useMemo(() => {
+    if (!completedRun) return false;
+    if (code !== completedRun.submittedCode || deriveDraftDisplayName(code, uploadedFileName) !== completedRun.submittedFilename) return true;
+    if (target !== completedRun.target) return true;
+    if (selectedTopModule && selectedTopModule !== completedRun.topModule) return true;
+    return false;
+  }, [completedRun, code, target, selectedTopModule, uploadedFileName]);
+
+  const draftBytes = useMemo(() => utf8ByteLength(code), [code]);
+  const lineCount = useMemo(() => (code ? code.split("\n").length : 0), [code]);
+  const draftDisplayName = deriveDraftDisplayName(code, uploadedFileName);
+
+  const runMl = completedRun?.response.mlEstimate ?? null;
+  const structuralInfo = completedRun?.response.structuralEstimate;
+  const structuralEstimate = structuralInfo?.available
+    ? (structuralInfo.estimatedCells ?? completedRun?.response.preAbcGenericCellEstimate)
+    : completedRun?.target === "asic"
+      ? completedRun?.response.preAbcGenericCellEstimate
+      : undefined;
+  const runSynth = completedRun?.response.measuredSynthesis ?? null;
+  const runFeatures = completedRun?.response.features ?? null;
+  const runShap: ShapContribution[] = completedRun?.response.shapValues ?? [];
+  const topFeature = runShap[0]?.feature ?? "Awaiting analysis";
+  const topImpact = runShap[0]?.importance;
+  const explanation = getExplanation(topFeature, topImpact, runMl?.expectedValue);
+  const optimization = getOptimizationAssessmentFromRun(completedRun);
+  const isAsicRun = completedRun?.target === "asic";
+  const structuralGap = compareEstimateToMeasured(structuralEstimate, runSynth?.cellCount, Boolean(completedRun && isAsicRun));
+  const mlGap = compareEstimateToMeasured(runMl?.rawPrediction, runSynth?.cellCount, Boolean(completedRun && isAsicRun));
+
+  const reportText = useMemo(() => (completedRun ? buildMarkdownReport(completedRun) : ""), [completedRun]);
 
   const downloadReport = () => {
-    if (!reportText) return;
+    if (!completedRun || !reportText) return;
+    const baseName = completedRun.submittedFilename.replace(/\.(v|sv)$/i, "");
     const url = URL.createObjectURL(new Blob([reportText], { type: "text/markdown;charset=utf-8" }));
     const link = document.createElement("a");
-    link.href = url; link.download = `${(uploadedFileName ?? "aichd-inference").replace(/\.(v|sv)$/i, "")}-aichd-report.md`; link.click(); URL.revokeObjectURL(url); setReportAction("downloaded");
+    link.href = url;
+    link.download = `${baseName}-${completedRun.target}-aichd-report.md`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setReportAction("downloaded");
   };
-  const copyReport = async () => { if (!reportText) return; try { await navigator.clipboard.writeText(reportText); setReportAction("copied"); } catch { setReportAction("idle"); } };
-  const copyOptimizedCode = async () => { if (!optimization.optimizedCode) return; try { await navigator.clipboard.writeText(optimization.optimizedCode); setOptimizationAction("copied"); } catch { setOptimizationAction("idle"); } };
-  const useOptimizedCode = () => { if (!optimization.optimizedCode) return; setCode(optimization.optimizedCode); setUploadedFileName(null); setHasResult(false); setOptimizationAction("idle"); setActiveTab("observation"); };
-  const selectTab = (tab: InstrumentTab) => { setActiveTab(tab); setReportAction("idle"); setOptimizationAction("idle"); };
-  return <DashboardPageLayout header={{ title: "Inference workbench", description: "LIVE RTL EVIDENCE", icon: ProcessorIcon }}>
-    <section className="obs-inference-intro circuit-canvas-intro"><div className="circuit-title-block"><p className="obs-eyebrow">ROUTE 02 / SOURCE TO PROOF</p><h2>Route RTL into<br /><em>evidence.</em></h2><p>Place Verilog on the canvas, run the live model, and retain its measured evidence in local history. The source and proof paths remain connected end to end.</p></div><div className={`obs-inference-status circuit-channel-status ${isRunning ? "is-acquiring" : ""}`}><span>LIVE API CHANNEL</span><b>{isRunning ? "Routing" : "Ready"}</b><small>{isRunning ? stageLabel : `${history.length} local observations retained`}</small><i /></div></section>
-    {errorMsg && <div className="obs-error" role="alert"><b>Inference signal interrupted</b><span>{errorMsg}</span></div>}
-<section className="obs-workbench circuit-canvas-workbench">
-      <div className={`circuit-signal-link ${isRunning ? "is-routing" : ""}`} aria-hidden="true"><i /><i /><i /></div>
-      <article className={`obs-source-instrument circuit-module circuit-source-module ${isRunning ? "is-running" : ""}`}>
-        <header className="obs-instrument-header">
-          <div><span>01 / SOURCE NODE</span><b>{deriveDisplayName(code, uploadedFileName)}</b></div>
-          <select value={target} onChange={(e) => setTarget(e.target.value)} style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#8bb5c4", borderRadius: "6px", padding: "4px 8px", fontSize: "12px", outline: "none" }}>
-            <option value="asic">Generic ASIC</option>
-            <option value="xilinx">Xilinx FPGA</option>
-            <option value="intel">Intel FPGA</option>
-          </select>
-        </header>
-        <div className={`obs-dropzone ${isDragging ? "dragging" : ""}`} onDragOver={(event) => { event.preventDefault(); setIsDragging(true); }} onDragLeave={() => setIsDragging(false)} onDrop={async (event) => { event.preventDefault(); setIsDragging(false); const file = event.dataTransfer.files?.[0]; if (file) await loadFile(file); }} onClick={() => fileInputRef.current?.click()}>
-          <input ref={fileInputRef} type="file" accept=".v,.sv" className="hidden" onChange={async (event) => { const file = event.target.files?.[0]; if (file) await loadFile(file); event.target.value = ""; }} />
-          <Upload aria-hidden="true" /><span>Drop a .v / .sv source file or browse</span><small>Structural parsing occurs only when you run inference.</small>
-        </div>
-        <div className="obs-source-editor" style={{ position: "relative", flex: 1, display: "flex" }}>
-          {hasResult && shapData.length > 0 && shapData[0].importance! < 0 && (
-            <pre aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none", margin: 0, padding: "16px", whiteSpace: "pre-wrap", wordWrap: "break-word", fontSize: "13px", lineHeight: "1.5", color: "transparent", zIndex: 1, overflow: "hidden" }}>
-              {renderHighlightedCode(code, shapData[0].feature!, shapData[0].importance!)}
-            </pre>
-          )}
-          <textarea aria-label="Verilog source code" value={code} onChange={(event) => { setCode(event.target.value); setUploadedFileName(null); }} spellCheck={false} style={{ flex: 1, position: "relative", zIndex: 2, background: hasResult && shapData.length > 0 && shapData[0].importance! < 0 ? "transparent" : undefined, padding: "16px", fontSize: "13px", lineHeight: "1.5", border: "none", outline: "none", color: "inherit", resize: "none" }} />
-        </div>
-        <footer className="obs-source-actions"><button onClick={resetDraft} className="obs-text-button">Restore example</button><span>{code.length.toLocaleString()} chars · {code.split("\n").length} lines</span><motion.button id="btn-predict-run" tabIndex={0} onClick={runInference} disabled={isRunning} className={`obs-run-button ${isRunning ? "is-running" : hasResult ? "is-complete" : ""}`} whileHover={reduceMotion || isRunning ? undefined : { y: -2, scale: 1.015 }} whileTap={reduceMotion || isRunning ? undefined : { scale: .97 }}><i aria-hidden="true" />{isRunning ? "Reading source…" : hasResult ? "Run another estimate →" : "Run live estimate →"}</motion.button></footer>
-      </article>
 
-      <article className={`obs-result-instrument circuit-module circuit-evidence-module ${isRunning ? "is-running" : ""}`}>
-        <header className="obs-instrument-header"><div><span>02 / EVIDENCE NODE</span><b>{hasResult ? "Live observation complete" : "Awaiting source signal"}</b></div><small>{hasResult ? "saved locally" : "no result yet"}</small></header>
-        {isRunning && <motion.div className="obs-acquisition-rail" initial={reduceMotion ? false : { opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}><span>LIVE ACQUISITION</span>{(["capture", "structure", "evidence"] as const).map((stage, index) => <div key={stage} className={runStage === stage ? "active" : index < ["capture", "structure", "evidence"].indexOf(runStage as "capture" | "structure" | "evidence") ? "complete" : ""}><i />{stage === "capture" ? "Source" : stage === "structure" ? "Structure" : "Evidence"}</div>)}</motion.div>}
-        <div className="obs-result-tabs" role="tablist" aria-label="Inference results">{(["observation", "explanation", "optimization", "evidence", "report", "history"] as InstrumentTab[]).map((tab) => <button key={tab} role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => selectTab(tab)}>{activeTab === tab && <motion.i layoutId="obs-result-tab-indicator" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}<span>{tab}</span></button>)}</div>
-        <AnimatePresence mode="wait">
-          {activeTab === "observation" && (hasResult ? <motion.div key="observation-result" className="obs-live-result" initial={false} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 290, damping: 28 }}><section className="obs-gate-orb" aria-label={`${gateCount} NAND2-equivalent gates`}><span>ESTIMATED GATES</span><b><NumberFlow value={gateCount} /></b><small>NAND2 EQUIVALENT</small></section><div className="obs-result-readout"><section className="obs-influence-panel"><div className="obs-observation-kicker"><span>TOP INFLUENCE</span><small>MODEL EVIDENCE</small></div><b className="obs-influence-name">{topFeature}</b><div className="obs-impact-line"><span>Contribution to estimate</span><strong>{typeof topImpact === "number" ? `${topImpact >= 0 ? "+" : ""}${topImpact.toFixed(4)}` : "Returned"}</strong></div></section><section className="obs-structure-summary" aria-label="Extracted RTL structure"><span>EXTRACTED STRUCTURE</span><dl><div><dt>Inputs</dt><dd><NumberFlow value={totalInputs} /></dd></div><div><dt>Outputs</dt><dd><NumberFlow value={totalOutputs} /></dd></div><div><dt>Wires</dt><dd><NumberFlow value={totalWires} /></dd></div></dl></section></div></motion.div> : <EmptyResult key="observation-empty" title="Run an estimate to populate this panel." detail="Gate count, structural evidence, optimization guidance, and report tools will appear after a successful live result." />)}
-          {activeTab === "explanation" && (hasResult ? <motion.div key="explanation-result" className="obs-explanation-view" initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}><div className="obs-explanation-lead"><Lightbulb /><div><span>MODEL-LEVEL EXPLANATION</span><h3>{explanation.title}</h3><p>{explanation.summary}</p></div></div><div className="obs-explanation-action"><Info /><div><b>Recommended next check</b><p>{explanation.action}</p></div></div><div className="obs-feature-detail"><div><span>EXTRACTED STRUCTURE</span><small>{Object.keys(features).length} values returned</small></div><div className="obs-feature-detail-grid">{Object.entries(features).map(([key, value]) => <div key={key}><span>{key}</span><b>{value}</b></div>)}</div></div></motion.div> : <EmptyResult key="explanation-empty" title="Detailed explanation will appear here." detail="Run an estimate to connect the top feature contribution with extracted RTL structure." />)}
-          {activeTab === "optimization" && (hasResult ? <motion.div key="optimization-result" className={`obs-optimization-view ${optimization.status}`} initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}><div className="obs-optimization-lead">{optimization.status === "rewrite-available" ? <Sparkles /> : <Info />}<div><span>RTL OPTIMIZATION ASSESSMENT</span><h3>{optimization.title}</h3><p>{optimization.summary}</p></div></div>{optimization.status === "rewrite-available" && optimization.optimizedCode ? <><div className="obs-code-comparison"><section><header><span>SUBMITTED RTL</span><Code2 /></header><pre>{code}</pre></section><ArrowRight className="obs-code-arrow" aria-hidden="true" /><section className="obs-corrected-code"><header><span>VERIFIED CANDIDATE RTL</span><BadgeCheck /></header><pre>{optimization.optimizedCode}</pre></section></div><div className="obs-optimization-actions"><div><b>Validation evidence</b>{optimization.changes.map((change) => <p key={change}>{change}</p>)}</div><div><button onClick={copyOptimizedCode}>{optimizationAction === "copied" ? <Check /> : <Clipboard />}{optimizationAction === "copied" ? "Copied" : "Copy corrected code"}</button><button onClick={useOptimizedCode}>Use corrected source <ArrowRight /></button></div></div><small className="obs-optimization-boundary">The candidate was generated from supported RTL, formally checked for equivalence, and retained only when it reduced the selected Yosys cell-count or logic-depth metric. Re-run inference after applying it.</small></> : <div className="obs-optimized-state"><Info /><div><b>{optimization.status === "candidate-unverified" ? "No candidate source was applied" : optimization.status === "synthesis-attention" ? "PPA validation is incomplete" : "No verified rewrite was applied"}</b>{optimization.changes.map((change) => <p key={change}>{change}</p>)}</div></div>}</motion.div> : <EmptyResult key="optimization-empty" title="Optimization guidance will appear here." detail="Run a live estimate to receive an evidence-aware source assessment." />)}
-          {activeTab === "evidence" && (hasResult ? <motion.div key="evidence-result" className="obs-evidence-view" initial={false} animate={{ opacity: 1, y: 0 }}><div className="obs-evidence-heading"><p>Positive values increase the estimated gate count; negative values reduce it.</p><div className="obs-evidence-legend" aria-label="Evidence chart legend"><span><i className="increase" />Increases gates</span><span><i className="reduce" />Reduces gates</span></div></div><div className="h-[260px] w-full"><ResponsiveContainer width="100%" height="100%"><BarChart data={shapData} layout="vertical" margin={{ left: 20, right: 12 }}><CartesianGrid strokeDasharray="3 3" stroke="rgba(20,35,63,.15)" /><XAxis type="number" stroke="#66717e" tick={{ fontSize: 10, fill: "#66717e" }} /><YAxis dataKey="feature" type="category" width={150} tick={{ fontSize: 10, fill: "#405063" }} /><Tooltip contentStyle={{ backgroundColor: "#fffdf7", borderColor: "#14233f", borderRadius: "0", boxShadow: "4px 4px 0 rgba(20,35,63,.18)" }} /><Bar dataKey="importance" radius={[0, 0, 0, 0]} animationDuration={reduceMotion ? 0 : 700} animationEasing="ease-out">{shapData.map((item, index) => <Cell key={`${item.feature ?? "feature"}-${index}`} fill={typeof item.importance === "number" && item.importance > 0 ? "#22c55e" : "#ef4444"} />)}</Bar></BarChart></ResponsiveContainer></div></motion.div> : <EmptyResult key="evidence-empty" title="Evidence will appear here." detail="The chart is populated only after a successful live inference." />)}
-          {activeTab === "report" && (hasResult ? <motion.div key="report-result" className="obs-report-view" initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}><div className="obs-report-heading"><div><FileText /><span>INFERENCE REPORT</span><h3>{deriveDisplayName(code, uploadedFileName)}</h3><p>Generated from this live result and held in your browser until you copy or download it.</p></div><div className="obs-report-actions"><button onClick={copyReport}>{reportAction === "copied" ? <Check /> : <Clipboard />}{reportAction === "copied" ? "Copied" : "Copy"}</button><button onClick={downloadReport}><FileDown />{reportAction === "downloaded" ? "Downloaded" : "Download .md"}</button></div></div><div className="obs-report-preview"><p>Gate estimate: <b>{gateCount} NAND2-equivalent gates</b></p><p>Primary driver: <b>{topFeature}</b></p><p>{explanation.summary}</p><small>The report records returned model data and explains the estimate; it does not claim physical synthesis equivalence.</small></div></motion.div> : <EmptyResult key="report-empty" title="Your inference report will appear here." detail="Run the live model first, then copy or download a report created from returned evidence." />)}
-          {activeTab === "history" && <motion.div key="history" className="obs-history-view" initial={false} animate={{ opacity: 1, y: 0 }}>{history.length === 0 ? <EmptyResult title="No local observations yet." detail="Completed estimates are retained in this browser for quick source restoration." /> : <><div className="obs-history-heading"><span>Recent local results</span><button className="obs-text-button" onClick={() => setHistory([])}>Clear history</button></div>{history.map((item) => <button className="obs-history-item" key={item.id} onClick={() => { setCode(item.code); setUploadedFileName(item.name); setHasResult(false); setApiResponse(null); setGateCount(0); setShapData([]); setFeatures({}); setActiveTab("observation"); }}><span>{item.timestamp}</span><b>{item.name}</b><small>{item.gateCount} gates · {item.topFeature}</small><em>Restore →</em></button>)}</>}</motion.div>}
-        </AnimatePresence>
-      </article>
-    </section>
-  </DashboardPageLayout>;
+  const copyReport = async () => {
+    if (!reportText) return;
+    try {
+      await navigator.clipboard.writeText(reportText);
+      setReportAction("copied");
+    } catch {
+      setReportAction("copy_error");
+    }
+  };
+
+  const copyOptimizedCode = async () => {
+    if (!optimization.optimizedCode) return;
+    try {
+      await navigator.clipboard.writeText(optimization.optimizedCode);
+      setOptimizationAction("copied");
+    } catch {
+      setOptimizationAction("copy_error");
+    }
+  };
+
+  const loadOptimizedDraft = () => {
+    if (!optimization.optimizedCode) return;
+    cancelPendingRequest();
+    setCode(optimization.optimizedCode);
+    setDetectedModules(extractModuleNamesFromDraft(optimization.optimizedCode));
+    setUploadedFileName(null);
+    setSelectedTopModule(completedRun?.topModule ?? "");
+    setErrorMsg(null);
+    setErrorCode(null);
+    setOptimizationAction("idle");
+  };
+
+  const topModuleOptions = Array.from(new Set([selectedTopModule, ...detectedModules])).filter(Boolean);
+  const formal = completedRun?.response.optimization.functionalEquivalence;
+  const bounded = completedRun?.response.optimization.boundedVerification;
+  const diagnostics = completedRun?.response.optimization.synthesisDiagnostics;
+  const diagnosticEntries = Object.entries(diagnostics ?? {}).filter(([, message]) => Boolean(message));
+  const [captureTab, setCaptureTab] = useState(false);
+  const syntaxTokens = useMemo(() => code.length > 100_000 ? null : highlightVerilog(code), [code]);
+
+  function handleEditorKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Escape") setCaptureTab(false);
+    if (event.key !== "Tab" || event.shiftKey || !captureTab) return;
+    event.preventDefault();
+    const editor = event.currentTarget;
+    const start = editor.selectionStart;
+    handleCodeChange(code.slice(0, start) + "  " + code.slice(editor.selectionEnd));
+    requestAnimationFrame(() => editor.setSelectionRange(start + 2, start + 2));
+  }
+
+  return (
+    <DashboardPageLayout header={{ title: "RTL workbench", description: "Estimate generic cells, inspect Yosys synthesis, and review rewrite verification.", icon: ProcessorIcon }}>
+      {storageNotice && <p className="rtl-notice" role="status">{storageNotice}</p>}
+      <div className="rtl-workspace">
+        <section className="rtl-panel rtl-source" aria-label="RTL source">
+          <div className="rtl-panel-title">
+            <FileCode2 size={17} aria-hidden="true" />
+            <strong title={draftDisplayName}>{draftDisplayName}</strong>
+            {isDraftDirty && <span className="rtl-state">Modified since run</span>}
+          </div>
+          <div className="rtl-source-controls">
+            <label>Top module<select value={selectedTopModule} onChange={e => handleTopModuleChange(e.target.value)}>
+              <option value="">Auto-detect</option>
+              {topModuleOptions.map(module => <option key={module}>{module}</option>)}
+            </select></label>
+            <label>Synthesis target<select value={target} onChange={e => handleTargetChange(e.target.value as TargetId)}>
+              {ALLOWED_TARGETS.map(value => <option key={value} value={value}>{TARGET_INFO[value].label}{value === "xilinx" ? " (xc7)" : value === "intel" ? " (MAX 10)" : ""}</option>)}
+            </select></label>
+            <button className="rtl-primary" id="btn-predict-run" type="button" onClick={runInference} disabled={isRunning}>
+              <Play size={14} aria-hidden="true" />{isRunning ? "Analyzing…" : "Run analysis"}
+            </button>
+          </div>
+          <div className={`rtl-editor${isDragging ? " rtl-dragging" : ""}`}
+            onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setIsDragging(false);
+              const file = event.dataTransfer.files[0];
+              if (file) void loadFile(file);
+            }}>
+            <div ref={lineNumbersRef} className="rtl-line-numbers" aria-hidden="true">
+              {Array.from({ length: Math.min(Math.max(1, lineCount), 3000) }, (_, i) => i + 1).join("\n")}
+            </div>
+            <div className={`rtl-editor-text${syntaxTokens ? " rtl-highlighted" : ""}`}>
+            {syntaxTokens && <pre ref={syntaxRef} aria-hidden="true">{syntaxTokens}{"\n"}</pre>}
+            <textarea ref={editorRef} aria-label="Verilog source code" aria-describedby="rtl-editor-help"
+              value={code} onChange={event => handleCodeChange(event.target.value)} spellCheck={false} wrap="off"
+              onKeyDown={handleEditorKeys} onScroll={event => {
+                if (lineNumbersRef.current) lineNumbersRef.current.scrollTop = event.currentTarget.scrollTop;
+                if (syntaxRef.current) {
+                  syntaxRef.current.scrollTop = event.currentTarget.scrollTop;
+                  syntaxRef.current.scrollLeft = event.currentTarget.scrollLeft;
+                }
+              }} />
+            </div>
+          </div>
+          <div className="rtl-file-actions">
+            <input ref={fileInputRef} type="file" accept=".v,.sv" hidden onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void loadFile(file);
+              event.target.value = "";
+            }} />
+            <button type="button" onClick={() => fileInputRef.current?.click()}><Upload size={14} aria-hidden="true" /> Open file</button>
+            <button type="button" onClick={resetDraft}><RotateCcw size={14} aria-hidden="true" /> Restore example</button>
+            <label id="rtl-editor-help"><input type="checkbox" checked={captureTab} onChange={e => setCaptureTab(e.target.checked)} /> Tab indents (Esc to exit)</label>
+            <small>{lineCount.toLocaleString()} {lineCount === 1 ? "line" : "lines"} · {draftBytes.toLocaleString()} bytes</small>
+          </div>
+          <details className={`rtl-diagnostics${errorMsg ? " rtl-diagnostics-error" : ""}`} ref={diagnosticRef}>
+            <summary><AlertCircle size={15} aria-hidden="true" /> Diagnostics <small>{errorMsg ? "Analysis failed" : diagnosticEntries.length ? `${diagnosticEntries.length} from last run` : "No messages"}</small></summary>
+            {errorMsg ? <div role="alert"><strong>{errorCode === "ambiguous_top" ? "Select a top module and rerun" :
+              errorCode === "unavailable_tooling" ? "Synthesis tooling unavailable" : "Analysis could not complete"}</strong><pre>{errorMsg}</pre>
+              {Object.entries(compilerDetails).map(([tool, message]) => message !== errorMsg &&
+                <section key={tool}><strong>{tool}</strong><pre>{message}</pre></section>)}
+            </div> :
+              diagnosticEntries.length ? <div><p>{completedRun?.submittedFilename} · {completedRun?.targetLabel}</p>
+                {diagnosticEntries.map(([phase, message]) => <section key={phase}><strong>Yosys · {phase}</strong><pre>{message}</pre></section>)}
+              </div> : <p>No compiler or synthesis diagnostics to display.</p>}
+          </details>
+        </section>
+        <aside className="rtl-panel rtl-inspector" aria-label="Run results">
+          <div className="rtl-panel-title"><h2>Run results</h2>{completedRun && <button type="button" onClick={downloadReport} aria-label="Download report"><Download size={15} aria-hidden="true" /> Report</button>}</div>
+          {isRunning && <p className="rtl-notice" role="status">Analyzing {draftDisplayName} · {TARGET_INFO[target].label}</p>}
+          {completedRun ? <div className="rtl-run-meta">
+            <strong>{completedRun.submittedFilename}</strong>
+            <span>{completedRun.topModule} · {completedRun.targetLabel}</span>
+            <small>{isDraftDirty || isRunning || errorMsg ? "Previous completed run" : completedRun.completedAtDisplay}</small>
+          </div> : <p className="rtl-run-meta">{isRunning ? "Waiting for the tool response." : "Run the example or open your own .v or .sv file."}</p>}
+          {errorMsg && !completedRun && !isRunning && (
+            <p className="rtl-notice rtl-diagnostics-error" role="alert">
+              Analysis failed — no estimate or synthesis measurement is available for {draftDisplayName}. See Diagnostics.
+            </p>
+          )}
+          <dl className="rtl-result-list">
+            <div>
+              <dt>1. Pre-synthesis estimate</dt>
+              {!completedRun ? (
+                <dd>—</dd>
+              ) : isAsicRun ? (
+                <>
+                  <dd>{formatMeasurement(structuralEstimate, "generic cells")}</dd>
+                  <small>
+                    Structural (`synth -noabc`, partial synthesis — not ML-only)
+                    {structuralInfo?.breakdown ? ` · ${structuralInfo.breakdown.sequentialCells} seq, ${structuralInfo.breakdown.muxDualVarCells + structuralInfo.breakdown.muxConstCells} mux, ${structuralInfo.breakdown.logic2InCells} comb` : ""}
+                    <br />
+                    ML Random Forest (target-independent): {runMl ? formatMeasurement(runMl.predictedCells, runMl.unitDisplay) : "Unavailable"} (raw {runMl?.rawPrediction.toFixed(2)})
+                  </small>
+                </>
+              ) : (
+                <>
+                  <dd>Comparable estimate unavailable</dd>
+                  <small>
+                    {structuralInfo?.reason ?? `Estimators predict generic ASIC cells rather than ${completedRun.targetLabel} resources.`}
+                  </small>
+                </>
+              )}
+            </div>
+            <div>
+              <dt>2. Measured Yosys synthesis</dt>
+              <dd>{runSynth ? formatMeasurement(runSynth.cellCount, runSynth.unitDisplay) : "—"}</dd>
+              {runSynth && (
+                <small>
+                  {runSynth.flow || completedRun?.deviceFamily}
+                  {runSynth.logicLevels != null ? ` · ${runSynth.logicLevels} logic levels` : ""}
+                  {completedRun?.target !== "asic" && Object.keys(runSynth.resources ?? {}).length > 0 && (
+                    <>
+                      <br />
+                      {Object.entries(runSynth.resources)
+                        .filter(([, val]) => val > 0)
+                        .map(([k, val]) => `${k}: ${val}`)
+                        .join(", ") || "No fabric primitives mapped"}
+                    </>
+                  )}
+                  {(runSynth.blackboxCount ?? 0) > 0 && (
+                    <>
+                      <br />
+                      Excluded blackbox instances: {runSynth.blackboxCount}
+                    </>
+                  )}
+                  {(runSynth.retainedMemories ?? 0) > 0 && (
+                    <>
+                      <br />
+                      Retained unmapped memories: {runSynth.retainedMemories} ({runSynth.retainedMemoryBits ?? 0} bits)
+                    </>
+                  )}
+                </small>
+              )}
+            </div>
+            <div>
+              <dt>3. Estimate vs. measured gap</dt>
+              {!completedRun ? (
+                <dd>—</dd>
+              ) : isAsicRun ? (
+                <>
+                  <dd>{structuralGap.summary}</dd>
+                  <small>
+                    Structural vs. measured ({structuralEstimate} vs. {runSynth?.cellCount})
+                    <br />
+                    ML vs. measured: {mlGap.summary} (unrounded {runMl?.rawPrediction.toFixed(2)} vs. {runSynth?.cellCount})
+                  </small>
+                </>
+              ) : (
+                <>
+                  <dd>Comparable estimate unavailable</dd>
+                  <small>Generic ASIC cell estimates cannot be subtracted from {runSynth?.unitDisplay ?? "FPGA resources"}.</small>
+                </>
+              )}
+            </div>
+            <div><dt>Rewrite equivalence</dt><dd>{formal && formal !== "N/A" ? formal : completedRun ? "No proof reported" : "—"}</dd>
+              {bounded?.status && <small>Independent simulation: {bounded.status}</small>}</div>
+          </dl>
+          {completedRun && <>
+            <details className="rtl-expando"><summary>Random Forest estimate and SHAP</summary><div>
+              {runMl && <p><strong>{formatMeasurement(runMl.predictedCells, runMl.unitDisplay)}</strong><br />
+                Generic-cell prediction from source features. {runMl.applicability.inDomain ? "Within evaluated feature ranges." : "Outside evaluated feature ranges."}
+                {completedRun.target !== "asic" && " FPGA resources use a separate unit."}</p>}
+              <p>{explanation.summary}</p>
+              {runMl && <ul>{runMl.applicability.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+              {runShap.length ? <dl className="rtl-key-values">{runShap.map(item => <div key={item.feature}><dt>{item.feature}</dt><dd>{item.importance.toFixed(3)}</dd></div>)}</dl> : <p>No attributions returned.</p>}
+              <h3>Extracted features</h3>
+              <dl className="rtl-key-values">{Object.entries(runFeatures ?? {}).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+            </div></details>
+            <details className="rtl-expando"><summary>Synthesis and provenance</summary><div>
+              <p>{completedRun.deviceFamily}</p>
+              <dl className="rtl-key-values">
+                <div><dt>Source SHA-256</dt><dd>{completedRun.sourceDigest}</dd></div>
+                <div><dt>Model SHA-256</dt><dd>{completedRun.modelSha256}</dd></div>
+                <div><dt>Model bundle</dt><dd>{completedRun.runId}</dd></div>
+                <div><dt>Yosys version</dt><dd>{runSynth?.yosysVersion || "Unavailable"}</dd></div>
+                <div><dt>Synthesis flow</dt><dd>{runSynth?.flow || "Unavailable"}</dd></div>
+                {Object.entries(runSynth?.resources ?? {}).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
+              </dl>
+            </div></details>
+            <details className="rtl-expando"><summary>Optimization</summary><div>
+              <h3>{optimization.title}</h3><p>{optimization.summary}</p>
+              <ul>{optimization.changes.map((change, index) => <li key={index}>{change}</li>)}</ul>
+              {optimization.optimizedCode && <>
+                <pre>{optimization.optimizedCode}</pre>
+                <button type="button" onClick={copyOptimizedCode}>Copy candidate</button>{" "}
+                <button type="button" onClick={() => { loadOptimizedDraft(); editorRef.current?.focus(); }}>Load candidate as draft</button>
+                {optimizationAction !== "idle" && <p role="status">{optimizationAction === "copied" ? "Candidate copied." : "Clipboard access unavailable."}</p>}
+              </>}
+            </div></details>
+            <details className="rtl-expando"><summary>Report and saved runs</summary><div>
+              <button type="button" onClick={copyReport}>Copy report</button>
+              <Link href="/runs">Run history ({history.length})</Link>
+              {reportAction !== "idle" && <p role="status">{reportAction === "copied" ? "Report copied." : reportAction === "downloaded" ? "Report downloaded." : "Clipboard access unavailable. Download the report instead."}</p>}
+            </div></details>
+          </>}
+        </aside>
+      </div>
+      <div className="rtl-workbench-footer"><button type="button" onClick={clearLocalData}>Clear local data</button></div>
+    </DashboardPageLayout>
+  );
 }
 
-function EmptyResult({ title, detail }: { title: string; detail: string }) { return <motion.div className="obs-empty-result" initial={false} animate={{ opacity: 1, y: 0 }}><ProcessorIcon aria-hidden="true" /><b>{title}</b><span>{detail}</span></motion.div>; }
+const keywords = new Set("module endmodule input output inout wire reg logic assign always always_comb always_ff begin end if else case endcase default parameter localparam generate endgenerate for posedge negedge function endfunction integer signed unsigned".split(" "));
+
+function highlightVerilog(source: string) {
+  return source.split(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|\b\d+(?:'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+)?\b|\b[A-Za-z_]\w*\b)/g).map((token, i) => {
+    if (i % 2 === 0) return token;
+    const kind = token.startsWith("/") ? "comment" : token.startsWith('"') || /^\d/.test(token) ? "literal" : keywords.has(token) ? "keyword" : "";
+    return kind ? <span key={i} className={`rtl-token-${kind}`}>{token}</span> : token;
+  });
+}

@@ -1,6 +1,7 @@
 """Yosys synthesis integration for rtl_gate_estimator."""
 import json
 import logging
+import os
 import re
 import shutil
 from pathlib import Path
@@ -33,6 +34,12 @@ class YosysSynthesizer:
 
     @staticmethod
     def get_yosys_binary() -> str:
+        override = os.environ.get("AICHD_YOSYS_BIN", "").strip()
+        if override:
+            override_path = Path(override)
+            if override_path.exists():
+                return str(override_path)
+            raise RuntimeError(f"Configured AICHD_YOSYS_BIN not found: {override}")
         yosys_path = shutil.which("yosys")
         if yosys_path:
             return yosys_path
@@ -144,60 +151,50 @@ class YosysSynthesizer:
            breakdown.
         """
         gates = {key: 0 for key in YOSYS_GATE_MAP}
-        total_cells = 0
+        total_cells = None
 
-        # ── Isolate the final stat command output ────────────────────────────
-        # Yosys emits "Printing statistics." before the stat block.
-        # We take everything after the LAST such marker so that intermediate
-        # stat-like output from the synth pass doesn't confuse us.
         stat_marker = 'Printing statistics.'
         stat_section_start = text.rfind(stat_marker)
         stat_text = text[stat_section_start:] if stat_section_start != -1 else text
 
-        # ── Strategy 1: design hierarchy block ───────────────────────────────
-        # The block looks like:
-        #   === design hierarchy ===
-        #
-        #           +----------Count including submodules.
-        #           |
-        #         420 uart
-        #         249 $paramod\uart_rx\...
-        #         ...
-        #
-        # The FIRST integer on the first data row (top module) is what we want.
-        hier_match = re.search(
-            r'=== design hierarchy ===.*?Count including submodules\.\s*\|\s*(\d+)',
-            stat_text,
-            re.DOTALL,
-        )
-        if hier_match:
-            total_cells = int(hier_match.group(1))
+        standard_match = re.search(r'Number of cells:\s*(\d+)', stat_text)
+        if standard_match:
+            total_cells = int(standard_match.group(1))
         else:
-            # ── Strategy 2: plain "N cells" in the stat section ──────────────
-            # Flat modules with no submodules emit a single stat block without
-            # a hierarchy section.  The line is "      N cells".
-            cells_match = re.search(r'^\s*(\d+)\s+cells\s*$', stat_text, re.MULTILINE)
-            if cells_match:
-                total_cells = int(cells_match.group(1))
+            hier_match = re.search(
+                r'=== design hierarchy ===.*?Count including submodules\.\s*\|\s*(\d+)',
+                stat_text,
+                re.DOTALL,
+            )
+            if hier_match:
+                total_cells = int(hier_match.group(1))
+            else:
+                cells_match = re.search(r'^\s*(\d+)\s+cells\s*$', stat_text, re.MULTILINE)
+                if cells_match:
+                    total_cells = int(cells_match.group(1))
+                elif 'Number of wires:' in stat_text or 'wires' in stat_text:
+                    # Yosys omits the cell line when a module optimizes to 0 cells.
+                    total_cells = 0
 
-        # ── Per-type gate counter ─────────────────────────────────────────────
-        # Accumulate from lines of the form "   N   $_TYPE_" across the whole
-        # stat section (covers all submodule breakdowns, giving us per-type
-        # totals for the whole hierarchy).
+        ignored_tokens = {
+            'wires', 'wire', 'bits', 'public', 'ports', 'port',
+            'memories', 'memory', 'processes', 'cells',
+        }
         for line in stat_text.splitlines():
             line_stripped = line.strip()
             if not line_stripped:
                 continue
-            # Format: "   N   $_CELL_TYPE_"
             cell_match = re.match(r'^(\d+)\s+(\S+)$', line_stripped)
             if not cell_match:
                 continue
             count, cell_type = int(cell_match.group(1)), cell_match.group(2)
+            if cell_type.lower() in ignored_tokens:
+                continue
             for gate_key, patterns in YOSYS_GATE_MAP.items():
                 if any(pattern in cell_type for pattern in patterns):
                     gates[gate_key] += count
 
-        gate_total = total_cells if total_cells > 0 else sum(gates.values())
+        gate_total = total_cells if total_cells is not None else sum(gates.values())
         return {
             'gate_count': gate_total,
             'and_gates': gates['and'],
@@ -206,6 +203,6 @@ class YosysSynthesizer:
             'not_gates': gates['not'],
             'nand_gates': gates['nand'],
             'nor_gates': gates['nor'],
-            'total_cells': total_cells,
+            'total_cells': gate_total,
         }
 

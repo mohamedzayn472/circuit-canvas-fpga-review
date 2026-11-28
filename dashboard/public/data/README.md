@@ -1,8 +1,35 @@
-# Explainable & Verified RTL-Stage Gate Count Estimator
+# Circuit Canvas FPGA Review
 
-## Project Overview
+**Review hardware changes with measurable evidence.**
 
-This research project implements an end-to-end pipeline for estimating RTL gate counts using machine learning with explainability through SHAP (SHapley Additive exPlanations). The system combines automated RTL generation, synthesis, feature extraction, and verification to create a transparent, debuggable gate count prediction model.
+Circuit Canvas compares the native build reports for two revisions of an FPGA design. It shows how a change affects routed clock performance, device utilization, and the resources reserved for the rest of the project.
+
+| Workflow | What you get |
+| --- | --- |
+| FPGA revision review | Compare two Lattice ECP5 builds against a YAML or JSON policy. Review the decision in the dashboard or export JSON, Markdown, and offline HTML. |
+| RTL estimation | Explore a generic ASIC cell estimate, the features that drive it, and Yosys synthesis evidence when available. |
+
+The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6BG381C`. The depth-512 build reports 123.32 MHz against a 100 MHz clock requirement and leaves 55 of 56 block RAMs available. The oversized design leaves 40 available where the project requires 44, so the review rejects it. Hosted PR review and physical-board validation are pending.
+
+## Quick Start: Compare Two FPGA Builds (PowerShell)
+
+```powershell
+# Compare baseline vs candidate build directories
+.\rtl-review.ps1 compare `
+  --base examples\streaming_daq\builds\rev_a_fifo16 `
+  --candidate examples\streaming_daq\builds\rev_b_fifo512 `
+  --config examples\streaming_daq\daq_project.yaml `
+  --out "$env:TEMP\circuit-canvas-fifo-review" `
+  --demo-example
+
+# Run freshly compiled Streaming DAQ Icarus Verilog simulation
+.\.venv\portable\python.exe rtl_gate_estimator\scripts\run_daq_simulation.py
+
+# Launch local dashboard (opens /compare)
+.\Open_Dashboard.bat
+```
+
+Documented CLI exit codes: `0` = `PASS` (or `--report-only`), `2` = policy/timing/reserve `FAIL`, `3` = `INCOMPLETE` / invalid / ambiguous / missing-provenance evidence. Local workstation mode runs filesystem directory comparisons, while the Render deployment (`AICHD_PUBLIC_DEMO=1`) exposes curated examples and `review.json` uploads. See [examples/streaming_daq/README.md](examples/streaming_daq/README.md) and [docs/ci_fpga_review.md](docs/ci_fpga_review.md).
 
 ## Project Goals
 
@@ -47,10 +74,7 @@ AICD Project/
 
 ### Setup
 
-1. **Clone/Navigate to project:**
-```bash
-cd "c:\Users\moham\Desktop\AICD Project"
-```
+1. Open a terminal at the root of your clone.
 
 2. **Create Python environment:**
 ```bash
@@ -203,7 +227,7 @@ After running the pipeline, results are saved in the `results/` directory:
 
 ## Project Philosophy
 
-- **No TODOs**: All code is complete and production-ready
+- **Evidence-first reviews** use native build reports for timing and resource verdicts.
 - **Complete Code**: Every module is fully implemented
 - **Modular Architecture**: Clean separation of concerns
 - **Comprehensive Testing**: Integration and unit tests included
@@ -275,6 +299,4 @@ For issues or questions, refer to the comprehensive logging output or check indi
 
 ---
 
-**Last Updated**: August 2026
-**Status**: Production Ready ✓
 **Canonical Dashboard**: Next.js (`dashboard/`)

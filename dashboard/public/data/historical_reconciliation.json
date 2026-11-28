@@ -1,0 +1,102 @@
+{
+  "title": "Pre-Audit Historical Artifact Reconciliation (Base Commit 1599672)",
+  "archive_dir": "rtl_gate_estimator/results/historical/pre_audit_1599672",
+  "historical_model_hashes": {
+    "model_pre_audit_24feat_sha256": "3c8a754f0da9d319a440f66b851e2b8f7cd03e66f3e7b05c92590dc60c9dfbb4",
+    "model_yosys_pre_audit_13feat_sha256": "ce2356c28aa0dfbecba6e0642b7ad42be65d72be5a3e67e5d2a5c0057c9d38b2"
+  },
+  "runs": [
+    {
+      "version_id": "hist-v0.1-regex13-20260721",
+      "date": "2026-07-21T12:04",
+      "num_features": 13,
+      "label_regime": "Synthetic regex/generator formula labels",
+      "artifacts": [
+        "model_comparison.json",
+        "learning_curve.json"
+      ],
+      "rf_test_r2": 0.9612,
+      "rf_test_mae": 3.6253,
+      "rf_latency_ms": 9.3338,
+      "learning_curve_final_train_samples": 400,
+      "learning_curve_note": "80/20 split of 500 samples leaves 400 max training samples (was mislabelled 500 in UI)."
+    },
+    {
+      "version_id": "hist-v0.2-yosys13-20260721",
+      "date": "2026-07-21T13:40-14:17",
+      "num_features": 13,
+      "label_regime": "labels_yosys.csv (random multi-driver/dead-net boolean modules; r=0.0312 vs regex)",
+      "artifacts": [
+        "training_metrics_yosys.json",
+        "cv_results.json",
+        "real_rtl_evaluation.json",
+        "faithfulness_report_permutation.json"
+      ],
+      "rf_test_r2": -0.1149760631093073,
+      "rf_test_mae": 44.87238442779442,
+      "cv_5fold_mean_r2": -0.12393192395009897,
+      "cv_5fold_per_fold_r2": [
+        -0.0696532404333865,
+        -0.3166552887906262,
+        -0.06780273361019962,
+        -0.08928581260054802,
+        -0.07626254431573454
+      ],
+      "cv_note": "5-fold KFold (shuffle=True, seed=42) on labels_yosys.csv yielded negative R2 in all 5 folds because dead-code/multi-driver Yosys labels were uncorrelated with 13 surface regex counts.",
+      "permutation_faithfulness_score": 0.9276556776556777
+    },
+    {
+      "version_id": "hist-v0.3-xai14-20260820",
+      "date": "2026-08-20T20:57-20:59",
+      "num_features": 14,
+      "label_regime": "14-feature model snapshot (added struct_num_instances)",
+      "artifacts": [
+        "shap_values.json",
+        "ablation_study_results.json",
+        "faithfulness_report.json",
+        "latency_benchmark.json"
+      ],
+      "shap_faithfulness_score": 0.9691575091575092,
+      "shap_top15_bug_note": "Requested k=15 on a 14-feature universe, yielding 14/15.",
+      "ablation_top_feature": {
+        "feature": "complex_chars",
+        "ablation_score": 12.572027321291461
+      },
+      "latency_single_ms": 51.168387900004745,
+      "latency_batch_per_module_ms": 0.44244178000080864,
+      "latency_yosys_per_module_ms": 187.2426540000015,
+      "latency_speedup_formatted": "423.2x",
+      "latency_note": "51.17 ms came from 1-row predict() with n_jobs=-1 thread-pool dispatch; 9.33 ms in model_comparison.json came from 75-row batch predict()/75; 548.9x was from an earlier July run (0.3633 ms vs 199.43 ms) kept in stale markdown."
+    },
+    {
+      "version_id": "hist-v0.4-heur24-20260824",
+      "date": "2026-08-24T16:01",
+      "num_features": 24,
+      "label_regime": "500 heuristic ground_truth_gates.csv rows + 1 regex test_simple_module row (350/75/75 split)",
+      "artifacts": [
+        "training_metrics.json",
+        "model.pkl (pre-audit)"
+      ],
+      "rf_test_r2": 0.8486858944752733,
+      "rf_test_mae": 36.6348975863026,
+      "note": "collect_labels.py auto mode silently preferred ground_truth_gates.csv over Yosys; downstream XAI/comparison/validation JSONs were not regenerated after this run."
+    }
+  ],
+  "real_rtl_pre_audit_recomputation": {
+    "all_17": {
+      "n": 17,
+      "r2_rounded_rows": -0.068463,
+      "mae_rounded_rows": 8218.6941,
+      "median_ae_rounded_rows": 126.61,
+      "published_full_precision_r2": -0.068463,
+      "published_full_precision_mae": 8218.6945
+    },
+    "excluding_axis_fifo_16": {
+      "n": 16,
+      "r2_rounded_rows": -0.150886,
+      "mae_rounded_rows": 385.9469,
+      "median_ae_rounded_rows": 91.655
+    },
+    "explanation": "Predictions in the pre-audit 13-feature real_rtl_evaluation.json clustered in [43.15, 51.35] because [WIDTH-1:0] parameterized ports gave bitwidth_avg=0. Even after removing axis_fifo (133,594 cells), the remaining 16 modules still had negative R2 (-0.1509) and MAE 385.95 cells."
+  }
+}

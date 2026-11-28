@@ -1,0 +1,333 @@
+name: FPGA Design-Change Review
+
+on:
+  pull_request:
+    paths:
+      - "examples/**"
+      - "rtl/**"
+      - "constraints/**"
+      - "rtl_gate_estimator/fpga_review/**"
+      - "rtl_gate_estimator/scripts/rtl_review.py"
+      - "rtl_gate_estimator/scripts/ci_fpga_review.py"
+      - ".github/workflows/fpga-design-review.yml"
+  workflow_dispatch:
+    inputs:
+      workflow_mode:
+        description: "Select pr_artifact_review (verifies commits) or demo_bundled_example (non-PR demo)"
+        type: choice
+        required: true
+        default: "demo_bundled_example"
+        options:
+          - pr_artifact_review
+          - demo_bundled_example
+      target_id:
+        description: "FPGA target configuration ID binding producer artifacts and review policy"
+        required: false
+        default: "streaming_daq_ecp5"
+      base_sha:
+        description: "Full 40-char baseline Git commit SHA (pr_artifact_review only)"
+        required: false
+        default: ""
+      head_sha:
+        description: "Full 40-char candidate Git commit SHA (pr_artifact_review only)"
+        required: false
+        default: ""
+      producer_run_id:
+        description: "Optional same-repo producer workflow run ID to retrieve externally built artifacts"
+        required: false
+        default: ""
+      project_config:
+        description: "Project YAML/JSON requirements policy"
+        required: false
+        default: "examples/streaming_daq/daq_project.yaml"
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # Pinned open FPGA toolchain release for GitHub-hosted builds (Ubuntu x64)
+  OSS_CAD_SUITE_TAG: "2026-03-02"
+  OSS_CAD_SUITE_ARCHIVE: "oss-cad-suite-linux-x64-20260302.tgz"
+
+jobs:
+  # Job 1: Build both MERGE_BASE and PR_HEAD from clean detached checkouts on untrusted PR code
+  # (runs without secrets and minimal read-only permissions)
+  build-fpga-revisions:
+    if: >-
+      (github.event_name == 'pull_request' && vars.FPGA_USE_EXTERNAL_PRODUCER != 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.workflow_mode == 'pr_artifact_review' && inputs.producer_run_id == '')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      base_sha: ${{ steps.commits.outputs.base_sha }}
+      head_sha: ${{ steps.commits.outputs.head_sha }}
+      pr_base_tip: ${{ steps.commits.outputs.pr_base_tip }}
+      target_id: ${{ steps.commits.outputs.target_id }}
+      base_outcome: ${{ steps.build_base.outcome }}
+      head_outcome: ${{ steps.build_head.outcome }}
+
+    steps:
+      - name: Checkout repository with full history for merge-base resolution
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve MERGE_BASE and PR_HEAD commits
+        id: commits
+        shell: bash
+        run: |
+          TARGET_ID="${{ inputs.target_id || vars.FPGA_TARGET_ID || 'streaming_daq_ecp5' }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            PR_BASE_TIP="${{ github.event.pull_request.base.sha }}"
+            PR_HEAD="${{ github.event.pull_request.head.sha }}"
+            BASE_SHA="$(git merge-base "$PR_BASE_TIP" "$PR_HEAD")"
+            HEAD_SHA="$PR_HEAD"
+          else
+            PR_BASE_TIP=""
+            BASE_SHA="${{ inputs.base_sha }}"
+            HEAD_SHA="${{ inputs.head_sha }}"
+          fi
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "pr_base_tip=$PR_BASE_TIP" >> "$GITHUB_OUTPUT"
+          echo "target_id=$TARGET_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python build dependencies
+        run: python -m pip install --no-cache-dir pyyaml
+
+      - name: Provision pinned OSS CAD Suite toolchain (Yosys, nextpnr-ecp5, Project Trellis)
+        shell: bash
+        run: |
+          mkdir -p "$HOME/oss-cad"
+          curl -sSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
+          tar -xzf /tmp/oss-cad-suite.tgz -C "$HOME/oss-cad"
+          rm -f /tmp/oss-cad-suite.tgz
+          echo "$HOME/oss-cad/oss-cad-suite/bin" >> "$GITHUB_PATH"
+          echo "$HOME/oss-cad/oss-cad-suite/lib" >> "$GITHUB_PATH"
+          "$HOME/oss-cad/oss-cad-suite/bin/yosys" -V
+          "$HOME/oss-cad/oss-cad-suite/bin/nextpnr-ecp5" --version
+          "$HOME/oss-cad/oss-cad-suite/bin/ecppack" --version
+
+      - name: Build baseline MERGE_BASE commit in clean worktree
+        id: build_base
+        continue-on-error: true
+        shell: bash
+        run: |
+          python rtl_gate_estimator/scripts/ci_fpga_review.py --mode produce \
+            --repo-root . \
+            --artifacts-root .ci_fpga_artifacts \
+            --target-id "${{ steps.commits.outputs.target_id }}" \
+            --git-ref "${{ steps.commits.outputs.base_sha }}" \
+            --build-spec "${{ vars.FPGA_CI_BUILD_SPEC || 'examples/streaming_daq/fpga_build_spec.yaml' }}"
+
+      - name: Build candidate PR_HEAD commit in clean worktree
+        id: build_head
+        continue-on-error: true
+        shell: bash
+        run: |
+          python rtl_gate_estimator/scripts/ci_fpga_review.py --mode produce \
+            --repo-root . \
+            --artifacts-root .ci_fpga_artifacts \
+            --target-id "${{ steps.commits.outputs.target_id }}" \
+            --git-ref "${{ steps.commits.outputs.head_sha }}" \
+            --build-spec "${{ vars.FPGA_CI_BUILD_SPEC || 'examples/streaming_daq/fpga_build_spec.yaml' }}"
+
+      - name: Upload baseline build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpga-build-${{ steps.commits.outputs.target_id }}-${{ steps.commits.outputs.base_sha }}
+          path: .ci_fpga_artifacts/${{ steps.commits.outputs.target_id }}/${{ steps.commits.outputs.base_sha }}
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload candidate build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpga-build-${{ steps.commits.outputs.target_id }}-${{ steps.commits.outputs.head_sha }}
+          path: .ci_fpga_artifacts/${{ steps.commits.outputs.target_id }}/${{ steps.commits.outputs.head_sha }}
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Job 2: Compare retrieved revision-matched artifacts (never falls back to examples/)
+  fpga-pr-review:
+    needs: [build-fpga-revisions]
+    if: always() && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.workflow_mode == 'pr_artifact_review'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ARTIFACTS_ROOT: .ci_fpga_artifacts
+      CONFIG_FILE: ${{ inputs.project_config || 'examples/streaming_daq/daq_project.yaml' }}
+      PRODUCER_RUN_ID: ${{ inputs.producer_run_id || vars.FPGA_PRODUCER_RUN_ID || '' }}
+      OUT_DIR: fpga_review_bundle
+
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bind commits and target ID from producer outputs or explicit PR inputs
+        id: ctx
+        shell: bash
+        run: |
+          TARGET_ID="${{ needs.build-fpga-revisions.outputs.target_id || inputs.target_id || vars.FPGA_TARGET_ID || 'streaming_daq_ecp5' }}"
+          BASE_SHA="${{ needs.build-fpga-revisions.outputs.base_sha }}"
+          HEAD_SHA="${{ needs.build-fpga-revisions.outputs.head_sha }}"
+          PR_BASE_TIP="${{ needs.build-fpga-revisions.outputs.pr_base_tip }}"
+          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              PR_BASE_TIP="${{ github.event.pull_request.base.sha }}"
+              HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+              BASE_SHA="$(git merge-base "$PR_BASE_TIP" "$HEAD_SHA")"
+            else
+              BASE_SHA="${{ inputs.base_sha }}"
+              HEAD_SHA="${{ inputs.head_sha }}"
+            fi
+          fi
+          echo "target_id=$TARGET_ID" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "pr_base_tip=$PR_BASE_TIP" >> "$GITHUB_OUTPUT"
+
+      - name: Download baseline artifact from current workflow run
+        if: env.PRODUCER_RUN_ID == ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: fpga-build-${{ steps.ctx.outputs.target_id }}-${{ steps.ctx.outputs.base_sha }}
+          path: ${{ env.ARTIFACTS_ROOT }}/${{ steps.ctx.outputs.target_id }}/${{ steps.ctx.outputs.base_sha }}
+
+      - name: Download candidate artifact from current workflow run
+        if: env.PRODUCER_RUN_ID == ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: fpga-build-${{ steps.ctx.outputs.target_id }}-${{ steps.ctx.outputs.head_sha }}
+          path: ${{ env.ARTIFACTS_ROOT }}/${{ steps.ctx.outputs.target_id }}/${{ steps.ctx.outputs.head_sha }}
+
+      - name: Download baseline artifact from explicit same-repo producer run
+        if: env.PRODUCER_RUN_ID != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: fpga-build-${{ steps.ctx.outputs.target_id }}-${{ steps.ctx.outputs.base_sha }}
+          path: ${{ env.ARTIFACTS_ROOT }}/${{ steps.ctx.outputs.target_id }}/${{ steps.ctx.outputs.base_sha }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PRODUCER_RUN_ID }}
+
+      - name: Download candidate artifact from explicit same-repo producer run
+        if: env.PRODUCER_RUN_ID != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: fpga-build-${{ steps.ctx.outputs.target_id }}-${{ steps.ctx.outputs.head_sha }}
+          path: ${{ env.ARTIFACTS_ROOT }}/${{ steps.ctx.outputs.target_id }}/${{ steps.ctx.outputs.head_sha }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PRODUCER_RUN_ID }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install review dependencies
+        run: python -m pip install --no-cache-dir pyyaml pytest
+
+      - name: Compare revision-matched FPGA artifacts (strict SHA & policy check)
+        shell: bash
+        run: |
+          ENFORCE_FLAG=""
+          if [ "${{ vars.FPGA_REVIEW_ENFORCE }}" = "true" ]; then
+            ENFORCE_FLAG="--enforce"
+          fi
+          python rtl_gate_estimator/scripts/ci_fpga_review.py \
+            --mode pr \
+            --repo-root . \
+            --artifacts-root "$ARTIFACTS_ROOT" \
+            --target-id "${{ steps.ctx.outputs.target_id }}" \
+            --config "$CONFIG_FILE" \
+            --base-sha "${{ steps.ctx.outputs.base_sha }}" \
+            --head-sha "${{ steps.ctx.outputs.head_sha }}" \
+            --pr-base-tip-sha "${{ steps.ctx.outputs.pr_base_tip }}" \
+            --producer-run-id "${{ env.PRODUCER_RUN_ID }}" \
+            --base-producer-outcome "${{ needs.build-fpga-revisions.outputs.base_outcome }}" \
+            --head-producer-outcome "${{ needs.build-fpga-revisions.outputs.head_outcome }}" \
+            --out "$OUT_DIR" \
+            $ENFORCE_FLAG
+
+      - name: Publish review summary to GitHub Step Summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$OUT_DIR/summary.md" ]; then
+            cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## FPGA Design Review Failed Before Summary Output" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target: \`${{ steps.ctx.outputs.target_id }}\` | Base: \`${{ steps.ctx.outputs.base_sha }}\` | Head: \`${{ steps.ctx.outputs.head_sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload sanitized PR review bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpga-design-review-${{ steps.ctx.outputs.target_id }}-${{ steps.ctx.outputs.head_sha }}
+          path: |
+            fpga_review_bundle/review.json
+            fpga_review_bundle/summary.md
+            fpga_review_bundle/report.html
+          retention-days: 30
+
+  # Job 3: Explicit non-PR bundled FIFO demo
+  fpga-demo-example:
+    if: github.event_name == 'workflow_dispatch' && inputs.workflow_mode == 'demo_bundled_example'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install review dependencies
+        run: python -m pip install --no-cache-dir pyyaml
+
+      - name: Run explicit bundled FIFO example demo (non-PR)
+        shell: bash
+        run: |
+          python rtl_gate_estimator/scripts/ci_fpga_review.py \
+            --mode demo \
+            --repo-root . \
+            --out fpga_demo_bundle
+
+      - name: Publish demo summary to GitHub Step Summary
+        if: always()
+        shell: bash
+        run: cat fpga_demo_bundle/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload demo review bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpga-demo-example-bundle
+          path: |
+            fpga_demo_bundle/review.json
+            fpga_demo_bundle/summary.md
+            fpga_demo_bundle/report.html
+          retention-days: 7

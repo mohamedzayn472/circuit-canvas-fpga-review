@@ -1,0 +1,261 @@
+
+Info: constraining clock net 'clk_sys' to 100.00 MHz
+Info: constraining clock net 'clk_sys' to 100.00 MHz
+Warning: IO 'stat_sel[2]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_sel[1]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_sel[0]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[15]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[14]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[13]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[12]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[11]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[10]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[9]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[8]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[7]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[6]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[5]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[4]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[3]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[2]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[1]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'stat_out[0]' is unconstrained in LPF and will be automatically placed
+Warning: IO 'seq_err_sticky' is unconstrained in LPF and will be automatically placed
+Warning: IO 'overflow_sticky' is unconstrained in LPF and will be automatically placed
+Warning: IO 'fifo_full_led' is unconstrained in LPF and will be automatically placed
+Warning: IO 'fifo_empty_led' is unconstrained in LPF and will be automatically placed
+
+Info: Logic utilisation before packing:
+Info:     Total LUT4s:       478/24288     1%
+Info:         logic LUTs:    290/24288     1%
+Info:         carry LUTs:    188/24288     0%
+Info:           RAM LUTs:      0/ 3036     0%
+Info:          RAMW LUTs:      0/ 6072     0%
+
+Info:      Total DFFs:       285/24288     1%
+
+Info: Packing IOs..
+Info: pin 'rst_n$tr_io' constrained to Bel 'X0/Y14/PIOB'.
+Info: pin 'ext_stall_in$tr_io' constrained to Bel 'X0/Y17/PIOB'.
+Info: pin 'clk_sys$tr_io' constrained to Bel 'X0/Y47/PIOC'.
+Info: pin 'acq_enable$tr_io' constrained to Bel 'X0/Y17/PIOA'.
+Info: Packing constants..
+Info: Packing carries...
+Info: Packing LUTs...
+Info: Packing LUT5-7s...
+Info: Packing FFs...
+Info:     183 FFs paired with LUTs.
+Info: Generating derived timing constraints...
+Info: Promoting globals...
+Info:     promoting clock net clk_sys$TRELLIS_IO_IN to global network
+Info: Checksum: 0xd0c6261f
+
+Info: Device utilisation:
+Info: 	          TRELLIS_IO:      27/    197    13%
+Info: 	                DCCA:       1/     56     1%
+Info: 	              DP16KD:       1/     56     1%
+Info: 	          MULT18X18D:       0/     28     0%
+Info: 	              ALU54B:       0/     14     0%
+Info: 	             EHXPLLL:       0/      2     0%
+Info: 	             EXTREFB:       0/      1     0%
+Info: 	                DCUA:       0/      1     0%
+Info: 	           PCSCLKDIV:       0/      2     0%
+Info: 	             IOLOGIC:       0/    128     0%
+Info: 	            SIOLOGIC:       0/     69     0%
+Info: 	                 GSR:       0/      1     0%
+Info: 	               JTAGG:       0/      1     0%
+Info: 	                OSCG:       0/      1     0%
+Info: 	               SEDGA:       0/      1     0%
+Info: 	                 DTR:       0/      1     0%
+Info: 	             USRMCLK:       0/      1     0%
+Info: 	             CLKDIVF:       0/      4     0%
+Info: 	           ECLKSYNCB:       0/     10     0%
+Info: 	             DLLDELD:       0/      8     0%
+Info: 	              DDRDLL:       0/      4     0%
+Info: 	             DQSBUFM:       0/      8     0%
+Info: 	     TRELLIS_ECLKBUF:       0/      8     0%
+Info: 	        ECLKBRIDGECS:       0/      2     0%
+Info: 	                DCSC:       0/      2     0%
+Info: 	          TRELLIS_FF:     285/  24288     1%
+Info: 	        TRELLIS_COMB:     536/  24288     2%
+Info: 	        TRELLIS_RAMW:       0/   3036     0%
+
+Info: Placed 4 cells based on constraints.
+Info: Creating initial analytic placement for 303 cells, random placement wirelen = 22309.
+Info:     at initial placer iter 0, wirelen = 2118
+Info:     at initial placer iter 1, wirelen = 1576
+Info:     at initial placer iter 2, wirelen = 1535
+Info:     at initial placer iter 3, wirelen = 1494
+Info: Running main analytical placer, max placement attempts per cell = 90312.
+Info:     at iteration #1, type ALL: wirelen solved = 1483, spread = 3663, legal = 4440; time = 0.03s
+Info:     at iteration #2, type ALL: wirelen solved = 1596, spread = 3152, legal = 3816; time = 0.02s
+Info:     at iteration #3, type ALL: wirelen solved = 1670, spread = 3270, legal = 3848; time = 0.03s
+Info:     at iteration #4, type ALL: wirelen solved = 1744, spread = 3020, legal = 4153; time = 0.03s
+Info:     at iteration #5, type ALL: wirelen solved = 1802, spread = 2983, legal = 3788; time = 0.02s
+Info:     at iteration #6, type ALL: wirelen solved = 1852, spread = 2736, legal = 3747; time = 0.03s
+Info:     at iteration #7, type ALL: wirelen solved = 1870, spread = 2808, legal = 3822; time = 0.03s
+Info:     at iteration #8, type ALL: wirelen solved = 1909, spread = 2759, legal = 3935; time = 0.02s
+Info:     at iteration #9, type ALL: wirelen solved = 1961, spread = 2849, legal = 3730; time = 0.02s
+Info:     at iteration #10, type ALL: wirelen solved = 2031, spread = 2804, legal = 4117; time = 0.02s
+Info:     at iteration #11, type ALL: wirelen solved = 2030, spread = 2709, legal = 3835; time = 0.02s
+Info:     at iteration #12, type ALL: wirelen solved = 2061, spread = 2676, legal = 4014; time = 0.02s
+Info:     at iteration #13, type ALL: wirelen solved = 2083, spread = 2871, legal = 4108; time = 0.02s
+Info:     at iteration #14, type ALL: wirelen solved = 2185, spread = 2787, legal = 4678; time = 0.02s
+Info: HeAP Placer Time: 0.44s
+Info:   of which solving equations: 0.27s
+Info:   of which spreading cells: 0.04s
+Info:   of which strict legalisation: 0.02s
+
+Info: Running simulated annealing placer for refinement.
+Info:   at iteration #1: temp = 0.000000, timing cost = 78, wirelen = 3730
+Info:   at iteration #5: temp = 0.000000, timing cost = 55, wirelen = 3089
+Info:   at iteration #10: temp = 0.000000, timing cost = 46, wirelen = 2983
+Info:   at iteration #15: temp = 0.000000, timing cost = 48, wirelen = 2932
+Info:   at iteration #20: temp = 0.000000, timing cost = 46, wirelen = 2891
+Info:   at iteration #23: temp = 0.000000, timing cost = 49, wirelen = 2877 
+Info: SA placement time 0.92s
+
+Info: Max frequency for clock '$glbnet$clk_sys$TRELLIS_IO_IN': 121.57 MHz (PASS at 100.00 MHz)
+
+Info: Max delay <async>                               -> posedge $glbnet$clk_sys$TRELLIS_IO_IN: 10.95 ns
+Info: Max delay posedge $glbnet$clk_sys$TRELLIS_IO_IN -> <async>                              : 9.89 ns
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  1774,   2148) |**** 
+Info: [  2148,   2522) |+
+Info: [  2522,   2896) |********+
+Info: [  2896,   3270) |***********************+
+Info: [  3270,   3644) |*********+
+Info: [  3644,   4018) |***+
+Info: [  4018,   4392) |*****************************+
+Info: [  4392,   4766) |******************** 
+Info: [  4766,   5140) |******+
+Info: [  5140,   5514) |*********+
+Info: [  5514,   5888) |**************+
+Info: [  5888,   6262) |*************+
+Info: [  6262,   6636) |***************+
+Info: [  6636,   7010) |************************ 
+Info: [  7010,   7384) |************************************************************ 
+Info: [  7384,   7758) |**********************************************************+
+Info: [  7758,   8132) |***********************************************************+
+Info: [  8132,   8506) |************+
+Info: [  8506,   8880) |******************************************** 
+Info: [  8880,   9254) |******************+
+Info: Checksum: 0x9bbc8d32
+Info: Routing globals...
+Info:     routing clock net $glbnet$clk_sys$TRELLIS_IO_IN using global 0
+
+Info: Routing..
+Info: Setting up routing queue.
+Info: Routing 2050 arcs.
+Info:            |   (re-)routed arcs  |   delta    | remaining|       time spent     |
+Info:    IterCnt |  w/ripup   wo/ripup |  w/r  wo/r |      arcs| batch(sec) total(sec)|
+Info:       1000 |      119        823 |  119   823 |      1173|       0.26       0.26|
+Info:       2000 |      162       1662 |   43   839 |       216|       0.27       0.52|
+Info:       2231 |      178       1855 |   16   193 |         0|       0.08       0.60|
+Info: Routing complete.
+Info: Router1 time 0.60s
+Info: Checksum: 0xb63c1735
+
+Info: Critical path report for clock '$glbnet$clk_sys$TRELLIS_IO_IN' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  5.83  5.83 Source u_sync_fifo.mem.0.0.DOB10
+Info:    routing  1.91  7.74 Net u_sync_fifo.mem.0.0_DOB10[1] (44,25) -> (44,10)
+Info:                          Sink u_sync_fifo.rd_data_LUT4_Z_9.C
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:108.23-108.24
+Info:      logic  0.24  7.98 Source u_sync_fifo.rd_data_LUT4_Z_9.F
+Info:    routing  0.13  8.11 Net fifo_rd_data[10] (44,10) -> (44,10)
+Info:                          Sink u_daq_consumer.pipe_data_TRELLIS_FF_Q_11.DI
+Info:                          Defined in:
+Info:                               C:/Users/moham/Desktop/AICD Project/examples/streaming_daq/rtl/sync_fifo.v:11.34-11.41
+Info:      setup  0.00  8.11 Source u_daq_consumer.pipe_data_TRELLIS_FF_Q_11.DI
+Info: 6.07 ns logic, 2.04 ns routing
+
+Info: Critical path report for cross-domain path '<async>' -> 'posedge $glbnet$clk_sys$TRELLIS_IO_IN':
+Info:       type curr  total name
+Info:     source  0.00  0.00 Source stat_sel[2]$tr_io.O
+Info:    routing  4.60  4.60 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_L6MUX21_Z_D1_PFUMX_Z_ALUT_LUT4_Z_C[3] (18,50) -> (38,10)
+Info:                          Sink ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_3_B0_LUT4_C_Z_LUT4_Z_1.B
+Info:                          Defined in:
+Info:                               C:/Users/moham/Desktop/AICD Project/examples/streaming_daq/rtl/streaming_daq_top.v:14.24-14.32
+Info:      logic  0.24  4.83 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_3_B0_LUT4_C_Z_LUT4_Z_1.F
+Info:    routing  1.68  6.52 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_3_B0_LUT4_C_Z[1] (38,10) -> (32,8)
+Info:                          Sink ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_2_B0_LUT4_B_Z_LUT4_Z.C
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:108.23-108.24
+Info:      logic  0.24  6.76 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_2_B0_LUT4_B_Z_LUT4_Z.F
+Info:    routing  0.78  7.53 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_2_B0_LUT4_B_Z[3] (32,8) -> (38,8)
+Info:                          Sink ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_6_B1_LUT4_C_Z_LUT4_D_Z_PFUMX_ALUT_Z_PFUMX_Z_12_ALUT_LUT4_Z.D
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:108.23-108.24
+Info:      logic  0.24  7.77 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_6_B1_LUT4_C_Z_LUT4_D_Z_PFUMX_ALUT_Z_PFUMX_Z_12_ALUT_LUT4_Z.F
+Info:    routing  0.00  7.77 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_6_B1_LUT4_C_Z_LUT4_D_Z_PFUMX_ALUT_Z_PFUMX_Z_12_ALUT (38,8) -> (38,8)
+Info:                          Sink ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_6_B1_LUT4_C_Z_LUT4_D_Z_PFUMX_ALUT_Z_PFUMX_Z_12_BLUT_LUT4_Z.F1
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:133.22-133.24
+Info:      logic  0.17  7.93 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_6_B1_LUT4_C_Z_LUT4_D_Z_PFUMX_ALUT_Z_PFUMX_Z_12_BLUT_LUT4_Z.OFX
+Info:    routing  0.38  8.31 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_LUT4_Z_D_LUT4_A_Z_PFUMX_BLUT_Z_L6MUX21_D1_Z_LUT4_Z_2_C_LUT4_D_Z_CCU2C_S1_6_B1_LUT4_C_Z_LUT4_D_Z_PFUMX_ALUT_Z[14] (38,8) -> (38,8)
+Info:                          Sink stat_out_TRELLIS_FF_Q_12.M
+Info:                          Defined in:
+Info:                               C:/Users/moham/Desktop/AICD Project/examples/streaming_daq/rtl/streaming_daq_top.v:97.5-131.8
+Info:      setup  0.00  8.31 Source stat_out_TRELLIS_FF_Q_12.M
+Info: 0.87 ns logic, 7.44 ns routing
+
+Info: Critical path report for cross-domain path 'posedge $glbnet$clk_sys$TRELLIS_IO_IN' -> '<async>':
+Info:       type curr  total name
+Info:   clk-to-q  0.52  0.52 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_L6MUX21_Z_D1_PFUMX_Z_ALUT_LUT4_Z_C_TRELLIS_FF_Q.Q
+Info:    routing  0.94  1.47 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_L6MUX21_Z_D1_PFUMX_Z_ALUT_LUT4_Z_C[0] (36,11) -> (35,12)
+Info:                          Sink ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_CCU2C_S1_2_B0_LUT4_A_Z_LUT4_Z_A_LUT4_A.D
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:108.23-108.24
+Info:      logic  0.24  1.71 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_CCU2C_S1_2_B0_LUT4_A_Z_LUT4_Z_A_LUT4_A.F
+Info:    routing  0.42  2.12 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_PFUMX_Z_ALUT_LUT4_Z_B_CCU2C_B1_S1_CCU2C_S1_B1_LUT4_A_Z_LUT4_Z_A_CCU2C_B1_S1_CCU2C_S1_2_B0_LUT4_A_Z_LUT4_Z_A_LUT4_A_Z[4] (35,12) -> (35,12)
+Info:                          Sink ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_L6MUX21_Z_D1_PFUMX_Z_ALUT_LUT4_Z_C_TRELLIS_FF_Q_CE_TRELLIS_FF_CE_Q_PFUMX_Z_BLUT_LUT4_Z.M
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:108.23-108.24
+Info:      logic  0.26  2.38 Source ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_L6MUX21_Z_D1_PFUMX_Z_ALUT_LUT4_Z_C_TRELLIS_FF_Q_CE_TRELLIS_FF_CE_Q_PFUMX_Z_BLUT_LUT4_Z.OFX
+Info:    routing  2.12  4.50 Net ext_stall_in_LUT4_A_Z_PFUMX_ALUT_Z_L6MUX21_Z_D1_PFUMX_Z_ALUT_LUT4_Z_C_TRELLIS_FF_Q_CE_TRELLIS_FF_CE_Q[4] (35,12) -> (23,23)
+Info:                          Sink fifo_full_led_LUT4_Z.D
+Info:                          Defined in:
+Info:                               C:\Users\moham\OSS-CA~1\bin\../share/yosys/lattice/cells_map_trellis.v:108.23-108.24
+Info:      logic  0.24  4.73 Source fifo_full_led_LUT4_Z.F
+Info:    routing  2.83  7.56 Net fifo_full_led$TRELLIS_IO_OUT (23,23) -> (13,50)
+Info:                          Sink fifo_full_led$tr_io.I
+Info:                          Defined in:
+Info:                               C:/Users/moham/Desktop/AICD Project/examples/streaming_daq/rtl/sync_fifo.v:13.34-13.38
+Info: 1.25 ns logic, 6.31 ns routing
+
+Info: Max frequency for clock '$glbnet$clk_sys$TRELLIS_IO_IN': 123.32 MHz (PASS at 100.00 MHz)
+
+Info: Max delay <async>                               -> posedge $glbnet$clk_sys$TRELLIS_IO_IN: 8.31 ns
+Info: Max delay posedge $glbnet$clk_sys$TRELLIS_IO_IN -> <async>                              : 7.56 ns
+
+Info: Slack histogram:
+Info:  legend: * represents 1 endpoint(s)
+Info:          + represents [1,1) endpoint(s)
+Info: [  1891,   2250) |***+
+Info: [  2250,   2609) |*+
+Info: [  2609,   2968) |*+
+Info: [  2968,   3327) |******+
+Info: [  3327,   3686) |+
+Info: [  3686,   4045) |***+
+Info: [  4045,   4404) |****+
+Info: [  4404,   4763) |******************************************+
+Info: [  4763,   5122) |**********+
+Info: [  5122,   5481) |************+
+Info: [  5481,   5840) |***********************************+
+Info: [  5840,   6199) |******************+
+Info: [  6199,   6558) |*******************+
+Info: [  6558,   6917) |****************************+
+Info: [  6917,   7276) |************************************************+
+Info: [  7276,   7635) |*****************************************+
+Info: [  7635,   7994) |******************+
+Info: [  7994,   8353) |************************************************************ 
+Info: [  8353,   8712) |****************************+
+Info: [  8712,   9071) |**************************************+
+23 warnings, 0 errors
+
+Info: Program finished normally.

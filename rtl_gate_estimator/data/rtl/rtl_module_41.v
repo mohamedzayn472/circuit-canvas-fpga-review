@@ -1,24 +1,12 @@
 module rtl_module_41 (
-input wire [15:0] in_0,
-    input wire [15:0] in_1,
-    input wire [15:0] in_2,
-    input wire [1:0] sel,
-    output reg [15:0] out_0,
-    output reg [15:0] out_1
+    input wire [1:0] in_0,
+    input wire [1:0] in_1,
+    input wire [1:0] in_2,
+    output wire [1:0] out_0,
+    output wire [1:0] out_1,
+    output wire [1:0] out_2
 );
-
-    always @(*) begin
-        case(sel)
-            2'd0: out_0 = in_1 ^ in_2;
-                   : out_1 = in_1 ^ in_2;
-            2'd1: out_0 = in_2 ^ in_0;
-                   : out_1 = in_2 ^ in_0;
-            2'd2: out_0 = in_2 - in_1;
-                   : out_1 = in_2 - in_1;
-            2'd3: out_0 = in_0 & in_2;
-                   : out_1 = in_0 & in_2;
-            default: out_0 = 16'b0; out_1 = 16'b0; 
-        endcase
-    end
-
+    assign out_0 = {in_0[1:1], in_1[0:0]};
+    assign out_1 = in_1;
+    assign out_2 = 2'b0;
 endmodule

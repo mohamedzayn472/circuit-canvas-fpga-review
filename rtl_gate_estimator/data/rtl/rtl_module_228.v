@@ -1,21 +1,13 @@
 module rtl_module_228 (
-input wire [7:0] in_0,
-    input wire [7:0] in_1,
-    input wire [7:0] in_2,
-    input wire [1:0] sel,
-    output reg [7:0] out_0
+    input wire clk,
+    input wire we,
+    input wire [2:0] addr,
+    input wire [15:0] din,
+    output reg [15:0] dout
 );
-
-    always @(*) begin
-        if (sel == 2'd0) begin
-            out_0 = in_2 + in_1;
-        end
-        else if (sel == 2'd1) begin
-            out_0 = in_1 & in_0;
-        end
-        else begin
-            out_0 = 8'b0;
-        end
+    reg [15:0] mem [0:7];
+    always @(posedge clk) begin
+        if (we) mem[addr] <= din;
+        dout <= mem[addr];
     end
-
 endmodule

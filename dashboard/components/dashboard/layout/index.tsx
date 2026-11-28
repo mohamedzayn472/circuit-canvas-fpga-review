@@ -1,5 +1,5 @@
-/* Circuit Canvas route frame: the title and live-status data contract remain unchanged while the surrounding presentation becomes a board module. */
 import React from "react";
+import Link from "next/link";
 
 interface DashboardPageLayoutProps {
   children: React.ReactNode;
@@ -7,12 +7,13 @@ interface DashboardPageLayoutProps {
 }
 
 export default function DashboardPageLayout({ children, header }: DashboardPageLayoutProps) {
-  return <section className="cc-route">
-    <header className="cc-route-header">
-      <div className="cc-route-icon"><header.icon className="size-5" /></div>
-      <div><p>{header.description ?? "ANALYSIS SURFACE"}</p><h1>{header.title}</h1></div>
-      <div className="cc-route-live"><i />System synchronized</div>
+  return <section className="rtl-route">
+    <header className="rtl-route-heading">
+      <header.icon className="rtl-route-icon" aria-hidden="true" />
+      <div><h1>{header.title}</h1>{header.description && <p>{header.description}</p>}</div>
+      {!["RTL workbench", "Overview", "Run history", "Compare runs", "Methods", "Not found"].includes(header.title) &&
+        <Link href="/docs">Methods</Link>}
     </header>
-    <div className="cc-route-content">{children}</div>
+    <div className="rtl-route-body">{children}</div>
   </section>;
 }

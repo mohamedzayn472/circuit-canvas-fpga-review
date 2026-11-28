@@ -1,42 +1,11 @@
 module rtl_module_380 (
-input wire [1:0] in_0,
-    input wire [5:0] in_1,
-    input wire [0:0] in_2,
-    output wire [7:0] out_0
+    input wire clk,
+    input wire rst,
+    input wire en,
+    output reg [7:0] count
 );
-
-    // Internal signals
-    wire [1:0] sig_0;
-    wire [0:0] sig_1;
-    wire [6:0] sig_2;
-    wire [6:0] sig_3;
-    wire [1:0] sig_4;
-    wire [6:0] sig_5;
-    wire [0:0] sig_6;
-    wire [3:0] sig_7;
-    wire [6:0] sig_8;
-    wire [7:0] sig_9;
-    wire [0:0] sig_10;
-    wire [5:0] sig_11;
-    wire [0:0] sig_12;
-    wire [4:0] sig_13;
-    wire [1:0] sig_14;
-    wire [1:0] sig_15;
-    wire [7:0] sig_16;
-    wire [7:0] sig_17;
-    wire [7:0] sig_18;
-    wire [6:0] sig_19;
-    wire [3:0] sig_20;
-    wire [1:0] sig_21;
-    wire [4:0] sig_22;
-    wire [6:0] sig_23;
-    wire [7:0] sig_24;
-
-    // Logic assignments
-    assign out_0 = (sig_14 & (~(sig_18 & (~((~(sig_24 & (~(sig_24 & sig_1)))) ^ sig_4)))));
-    assign sig_22 = (~(~((~(sig_9 & (~((~(sig_5 & sig_1)) & sig_11)))) & sig_20)));
-    assign sig_21 = (in_2 | (~(sig_15 ^ (~(sig_21 & (sig_19 | sig_4))))));
-    assign sig_8 = ((~(sig_1 & ((sig_22 & (sig_3 & sig_22)) ^ sig_9))) ^ in_2);
-    assign sig_10 = (~(~((~(sig_6 & ((in_0 ^ sig_14) & sig_14))) | sig_9)));
-
+    always @(posedge clk) begin
+        if (rst) count <= 8'b0;
+        else if (en) count <= count + 8'd1;
+    end
 endmodule

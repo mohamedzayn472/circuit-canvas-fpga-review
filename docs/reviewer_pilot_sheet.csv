@@ -1,0 +1,10 @@
+study_status,participant_id,order_arm,task_pair,method,elapsed_seconds,correct_verdict,largest_change_accurate,evidence_located,reviewer_decision,notes
+PENDING_HUMAN_STUDY,P01,manual_first,Pair_X_fifo16_to_fifo512,manual_native_reports,,,,,
+PENDING_HUMAN_STUDY,P01,manual_first,Pair_Y_reserve_fail,aichd_compare_tool,,,,,
+PENDING_HUMAN_STUDY,P02,tool_first,Pair_X_fifo16_to_fifo512,aichd_compare_tool,,,,,
+PENDING_HUMAN_STUDY,P02,tool_first,Pair_Y_reserve_fail,manual_native_reports,,,,,
+PENDING_HUMAN_STUDY,C1_followup,field_tracker,,,aichd_compare_tool,,,,,
+PENDING_HUMAN_STUDY,C2_followup,field_tracker,,,aichd_compare_tool,,,,,
+PENDING_HUMAN_STUDY,C3_followup,field_tracker,,,aichd_compare_tool,,,,,
+PENDING_HUMAN_STUDY,C4_followup,field_tracker,,,aichd_compare_tool,,,,,
+PENDING_HUMAN_STUDY,C5_followup,field_tracker,,,aichd_compare_tool,,,,,

@@ -1,20 +1,11 @@
 module rtl_module_65 (
-input wire [15:0] in_0,
-    input wire [15:0] in_1,
-    input wire [15:0] in_2,
-    input wire [0:0] sel,
-    output reg [15:0] out_0,
-    output reg [15:0] out_1
+    input wire [7:0] in_0,
+    input wire [7:0] in_1,
+    output wire [7:0] out_0,
+    output wire [7:0] out_1,
+    output wire [7:0] out_2
 );
-
-    always @(*) begin
-        case(sel)
-            1'd0: out_0 = in_0 ^ in_2;
-                   : out_1 = in_0 ^ in_2;
-            1'd1: out_0 = in_0 - in_2;
-                   : out_1 = in_0 - in_2;
-            default: out_0 = 16'b0; out_1 = 16'b0; 
-        endcase
-    end
-
+    assign out_0 = 8'b0;
+    assign out_1 = in_1;
+    assign out_2 = {in_0[7:4], in_1[3:0]};
 endmodule

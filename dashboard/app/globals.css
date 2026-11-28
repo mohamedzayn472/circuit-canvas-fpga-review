@@ -3,8 +3,10 @@
  * a light technical drafting board with ink, signal red, and measured green.
  * All styles here are presentational only; dashboard state, API data, and RTL logic are untouched.
  */
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
+@source ".";
+@source "../components";
 
 @font-face { font-family: "Rebels"; src: url("/fonts/Rebels-Fett.woff2") format("woff2"); font-display: swap; }
 @custom-variant dark (&:is(.dark *));
@@ -21,6 +23,7 @@
 html { min-height:100%; background:var(--paper); }
 body { min-height:100vh; margin:0; color:var(--foreground); background:var(--paper); font-family:var(--font-roboto-mono),ui-monospace,SFMono-Regular,Menlo,monospace; }
 button,a { -webkit-tap-highlight-color:transparent; } button { cursor:pointer; } ::selection { color:#fff; background:var(--signal); }
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible { outline:2px solid var(--signal)!important; outline-offset:2px!important; }
 
 /* Shell, board header, and command layer */
 .cc-shell { position:relative; min-height:100vh; overflow-x:clip; background:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px),radial-gradient(circle at 90% 4%,rgba(240,75,56,.11),transparent 23rem),var(--paper); background-size:24px 24px,24px 24px,auto; }

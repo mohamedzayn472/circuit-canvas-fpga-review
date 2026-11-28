@@ -1,22 +1,11 @@
 module rtl_module_368 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    input wire [3:0] in_2,
-    input wire [1:0] sel,
-    output reg [3:0] out_0,
-    output reg [3:0] out_1
+    input wire clk,
+    input wire rst,
+    input wire din,
+    output reg [3:0] q
 );
-
-    always @(*) begin
-        case(sel)
-            2'd0: out_0 = in_1 & in_2;
-                   : out_1 = in_1 & in_2;
-            2'd1: out_0 = in_0 | in_1;
-                   : out_1 = in_0 | in_1;
-            2'd2: out_0 = in_1 | in_0;
-                   : out_1 = in_1 | in_0;
-            default: out_0 = 4'b0; out_1 = 4'b0; 
-        endcase
+    always @(posedge clk) begin
+        if (rst) q <= 4'b0;
+        else q <= {q[2:0], din};
     end
-
 endmodule

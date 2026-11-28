@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Synthesis-validated RTL optimization pipeline for supported Verilog designs."""
+"""Elaboration-first RTL estimation, synthesis, and proof-gated optimization pipeline."""
 
 import argparse
 import difflib
 import json
 import logging
-import re
+import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -24,8 +24,10 @@ def generate_diff(original: str, optimized: str, filename: str) -> str:
 
 
 def metric_impact(baseline: Dict[str, Any], candidate: Dict[str, Any]) -> Dict[str, Any]:
-    def delta(before: int, after: int) -> float:
-        return 0.0 if before == 0 else round(((after - before) / before) * 100, 2)
+    def delta(before: int | None, after: int | None) -> float:
+        if before is None or after is None or before == 0:
+            return 0.0
+        return round(((after - before) / before) * 100, 2)
 
     baseline_cells = baseline["area"]["cell_count"]
     candidate_cells = candidate["area"]["cell_count"]
@@ -48,41 +50,113 @@ def baseline_only_impact(baseline: Dict[str, Any]) -> Dict[str, Any] | None:
     }
 
 
+def _emit_error(
+    *,
+    error_code: str,
+    error: str,
+    candidate_tops: List[str] | None = None,
+    available_modules: List[str] | None = None,
+    diagnostics: Dict[str, str] | None = None,
+) -> None:
+    payload: Dict[str, Any] = {
+        "status": "error",
+        "error_code": error_code,
+        "error": error,
+    }
+    if candidate_tops:
+        payload["candidate_tops"] = candidate_tops
+    if available_modules:
+        payload["available_modules"] = available_modules
+    if diagnostics:
+        payload["diagnostics"] = diagnostics
+    print(json.dumps(payload, indent=2))
+    sys.exit(1)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="RTL synthesis-validated optimization pipeline")
+    parser = argparse.ArgumentParser(description="RTL elaboration, estimation, and synthesis-validated optimization pipeline")
     parser.add_argument("--input", required=True, help="Input RTL file")
-    parser.add_argument("--target", default="asic", help="Target architecture (fpga/asic)")
+    parser.add_argument("--target", default="asic", help="Target architecture (asic/xilinx/intel)")
     parser.add_argument("--top", default="", help="Top module name (optional)")
+    parser.add_argument("--display-name", default="", help="Client-facing filename for diagnostics/diffs")
     parser.add_argument("--no-shap", action="store_true", help="Disable SHAP explanation (faster).")
     parser.add_argument("--json", action="store_true", help="Output results as JSON.")
     args = parser.parse_args()
 
     input_path = Path(args.input)
     if not input_path.exists():
-        print(json.dumps({"error": f"Input file not found: {args.input}"}))
-        sys.exit(1)
+        _emit_error(error_code="invalid_rtl", error=f"Input file not found: {args.display_name or input_path.name}")
 
+    display_name = args.display_name.strip() or input_path.name
     original_code = input_path.read_text(encoding="utf-8-sig")
-    module_match = re.search(r"\bmodule\s+([A-Za-z_][A-Za-z0-9_]*)\b", original_code)
-    top_module = args.top or (module_match.group(1) if module_match else input_path.stem)
 
-    from scripts.predict import predict_single
+    from scripts.elaborate_rtl import elaborate_and_synthesize
     from scripts.equivalence_checker import EquivalenceChecker
     from scripts.exhaustive_checker import ExhaustiveEquivalenceChecker
+    from scripts.predict import predict_from_content
     from scripts.rules_engine import RulesEngine
     from scripts.synthesis_runner import get_synthesis_runner
     from scripts.utils import ConfigLoader
 
-    config = ConfigLoader.load_config(str(Path("config/config.yaml")))
-    ml_gate_count, features, shap_data = predict_single(
-        rtl_path=input_path,
-        config=config,
-        model_path=Path("models/model.pkl"),
-        use_shap=not args.no_shap,
-        is_json=True,
+    # Step 1: Compile, elaborate, resolve top module, and synthesize baseline FIRST.
+    elab = elaborate_and_synthesize(
+        original_code,
+        target=args.target,
+        requested_top=args.top or None,
+        display_name=display_name,
+        estimate_structure=True,
     )
-    ml_prediction = {"gate_count": ml_gate_count, "features": features, "shap_values": shap_data}
+    if not elab.get("ok"):
+        _emit_error(
+            error_code=elab.get("error_code", "invalid_rtl"),
+            error=elab.get("error", "HDL elaboration failed."),
+            candidate_tops=elab.get("candidate_tops"),
+            available_modules=elab.get("available_modules"),
+            diagnostics=elab.get("diagnostics"),
+        )
 
+    top_module = elab["top_module"]
+    available_modules = elab["available_modules"]
+    canonical_source = elab["canonical_source"]
+    synth_info = elab["synthesis"]
+
+    # Step 2: Run target-independent ML estimate on canonical hierarchy source.
+    config = ConfigLoader.load_config(str(Path("config/config.yaml")))
+    try:
+        ml_prediction = predict_from_content(
+            canonical_source,
+            config=config,
+            model_path=Path("models/model.pkl"),
+            display_name=f"{top_module}.v",
+            use_shap=not args.no_shap,
+            is_json=True,
+        )
+    except Exception as exc:
+        _emit_error(
+            error_code="invalid_model_output",
+            error=f"ML inference failed: {exc}",
+            available_modules=available_modules,
+        )
+
+    raw_pred = ml_prediction.get("raw_prediction")
+    gate_count = ml_prediction.get("gate_count")
+    if (
+        not isinstance(raw_pred, (int, float))
+        or not math.isfinite(raw_pred)
+        or not isinstance(gate_count, int)
+    ):
+        _emit_error(
+            error_code="invalid_model_output",
+            error="Model returned missing or non-finite prediction.",
+            available_modules=available_modules,
+        )
+
+    baseline_ppa = {
+        "area": {"cell_count": synth_info["cell_count"]},
+        "timing": {"logic_levels": synth_info["logic_levels"]},
+    }
+
+    # Step 3: Candidate optimization & dual verification gates.
     try:
         rules_engine = RulesEngine(use_llm=False)
     except TypeError:
@@ -90,16 +164,13 @@ def main() -> None:
     synth_runner = get_synthesis_runner()
     equiv_checker = EquivalenceChecker()
     exhaustive_checker = ExhaustiveEquivalenceChecker()
-    baseline_ppa = synth_runner.run_synthesis(str(input_path), top_module, target=args.target)
 
-    # Keep static identities as a fast first pass. Generic structural rewriting
-    # follows when no narrow rule applies, so the workflow is not pattern-bound.
     rule_candidate, transformations = rules_engine.optimize(original_code)
     candidate_code = rule_candidate if transformations else None
     candidate_error = None
     candidate_path: Path | None = None
 
-    if not candidate_code and "error" not in baseline_ppa:
+    if not candidate_code:
         generic_candidate = synth_runner.build_optimized_candidate(str(input_path), top_module)
         candidate_error = generic_candidate.get("error")
         if not candidate_error:
@@ -108,16 +179,36 @@ def main() -> None:
             transformations = [{
                 "rule": "Yosys synthesis-derived rewrite",
                 "location": "Whole module",
-                "rationale": "Generated a technology-independent structural candidate from the supported RTL, pending formal equivalence and measurable PPA validation.",
+                "rationale": "Generated a technology-independent structural candidate from the elaborated RTL, pending formal equivalence and measurable PPA validation.",
             }]
 
-    def result(status: str, *, optimizable: bool, optimized_code: str | None = None, equivalence: str = "N/A", impact: Dict[str, Any] | None = None, warnings: List[str] | None = None, active_transformations: List[Dict[str, str]] | None = None, diagnostics: Dict[str, str] | None = None, bounded_verification: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    def result(
+        status: str,
+        *,
+        optimizable: bool,
+        optimized_code: str | None = None,
+        equivalence: str = "N/A",
+        impact: Dict[str, Any] | None = None,
+        warnings: List[str] | None = None,
+        active_transformations: List[Dict[str, str]] | None = None,
+        diagnostics: Dict[str, str] | None = None,
+        bounded_verification: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
+            "status": "ok",
             "detected_hdl": "verilog",
+            "top_module": top_module,
+            "available_modules": available_modules,
+            "target": synth_info["target"],
+            "target_label": synth_info["target_label"],
+            "device_family": synth_info["device_family"],
+            "measured_synthesis": synth_info,
+            "pre_abc_generic_cell_estimate": elab.get("pre_abc_generic_cell_estimate"),
+            "structural_estimate": elab.get("structural_estimate"),
             "optimization_status": status,
             "optimizable": optimizable,
             "optimized_code": optimized_code,
-            "diff": generate_diff(original_code, optimized_code, input_path.name) if optimized_code else "",
+            "diff": generate_diff(original_code, optimized_code, display_name) if optimized_code else "",
             "functional_equivalence": equivalence,
             "impact": impact,
             "ml_prediction": ml_prediction,
@@ -129,16 +220,6 @@ def main() -> None:
         if bounded_verification:
             payload["bounded_verification"] = bounded_verification
         return payload
-
-    if "error" in baseline_ppa:
-        print(json.dumps(result(
-            "synthesis_attention",
-            optimizable=False,
-            impact=None,
-            warnings=["Baseline synthesis failed; the ML gate estimate and feature evidence remain available. No corrected RTL is offered without measured PPA validation."],
-            diagnostics={"baseline": baseline_ppa["error"]},
-        ), indent=2))
-        return
 
     if not candidate_code or candidate_code.strip() == original_code.strip():
         detail = candidate_error or "No structurally distinct synthesis candidate was produced for this supported design."
@@ -158,7 +239,7 @@ def main() -> None:
         equivalence = equiv_checker.check_equivalence(str(input_path), str(candidate_path), top_module)
         if equivalence != "PASS":
             print(json.dumps(result(
-                "candidate_unverified",
+                "failed_optimization_proof",
                 optimizable=False,
                 equivalence=equivalence,
                 impact=baseline_only_impact(baseline_ppa),
@@ -177,7 +258,7 @@ def main() -> None:
                 else "Formal equivalence passed, but independent bounded verification did not establish identical outputs. The candidate is withheld and the submitted RTL remains authoritative."
             )
             print(json.dumps(result(
-                "candidate_unverified",
+                "failed_optimization_proof",
                 optimizable=False,
                 equivalence=equivalence,
                 impact=baseline_only_impact(baseline_ppa),
@@ -202,8 +283,12 @@ def main() -> None:
             return
 
         impact = metric_impact(baseline_ppa, candidate_ppa)
-        area_benefit = impact["area"]["cell_count"]["optimized"] < impact["area"]["cell_count"]["baseline"]
-        timing_benefit = impact["timing"]["logic_levels"]["optimized"] < impact["timing"]["logic_levels"]["baseline"]
+        b_cells = impact["area"]["cell_count"]["baseline"]
+        o_cells = impact["area"]["cell_count"]["optimized"]
+        b_levels = impact["timing"]["logic_levels"]["baseline"]
+        o_levels = impact["timing"]["logic_levels"]["optimized"]
+        area_benefit = (b_cells is not None and o_cells is not None and o_cells < b_cells)
+        timing_benefit = (b_levels is not None and o_levels is not None and o_levels < b_levels)
         if not area_benefit and not timing_benefit:
             print(json.dumps(result(
                 "no_measurable_improvement",
@@ -222,7 +307,7 @@ def main() -> None:
             optimized_code=candidate_code,
             equivalence=equivalence,
             impact=impact,
-            warnings=["Candidate generated from supported RTL with Yosys, formally proven equivalent, independently exhaustively checked when within the bounded combinational domain, and retained only because it improved measured synthesis evidence."],
+            warnings=["Candidate generated from elaborated RTL with Yosys, formally proven equivalent, independently exhaustively checked when within the bounded combinational domain, and retained only because it improved measured synthesis evidence."],
             active_transformations=transformations,
             bounded_verification=bounded_verification,
         ), indent=2))

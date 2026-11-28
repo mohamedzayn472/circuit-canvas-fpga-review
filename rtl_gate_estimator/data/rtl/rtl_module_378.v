@@ -1,22 +1,7 @@
-module rtl_module_378 (
-input wire [7:0] in_0,
-    input wire [7:0] in_1,
-    input wire [7:0] in_2,
-    input wire [7:0] in_3,
-    input wire [0:0] sel,
-    output reg [7:0] out_0
+module rtl_module_378 #(parameter WIDTH = 16) (
+    input wire [WIDTH-1:0] a,
+    input wire [WIDTH-1:0] b,
+    output wire [2*WIDTH-1:0] p
 );
-
-    always @(*) begin
-        if (sel == 1'd0) begin
-            out_0 = in_3 + in_0;
-        end
-        else if (sel == 1'd1) begin
-            out_0 = in_2 | in_0;
-        end
-        else begin
-            out_0 = 8'b0;
-        end
-    end
-
+    assign p = a * b;
 endmodule

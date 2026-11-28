@@ -35,7 +35,7 @@ class Rule:
         return optimized_code, transformations
 
 class RulesEngine:
-    def __init__(self):
+    def __init__(self, use_llm: bool = True):
         # Define a basic catalog of rules
         self.rules = [
             # Constant Folding
@@ -47,17 +47,37 @@ class RulesEngine:
             # Identity Rules
             Rule("Identity (XOR Self)", r'(\w+)\s*\^\s*\1(?!\w)', r"1'b0", "XORing a signal with itself is always 0."),
             Rule("Identity (ADD 0)", r'(\w+)\s*\+\s*0(?!\d)', r"\1", "Adding 0 is a no-op."),
-            Rule("Identity (SUB 0)", r'(\w+)\s*-\s*0(?!\d)', r"\1", "Subtracting 0 is a no-op."),
-            
-            # Redundant Parens (Simple)
-            Rule("Redundant Parentheses", r'\(\s*([a-zA-Z0-9_]+)\s*\)', r"\1", "Removed unnecessary parentheses around a single signal.")
+            Rule("Identity (SUB 0)", r'(\w+)\s*-\s*0(?!\d)', r"\1", "Subtracting 0 is a no-op.")
         ]
+        self.use_llm = use_llm
 
-    def optimize(self, code: str) -> Tuple[str, List[Dict[str, str]]]:
+    def optimize(self, code: str, top_module: str = "", target: str = "asic") -> Tuple[str, List[Dict[str, str]]]:
         current_code = code
         all_transformations = []
         
-        # Iteratively apply rules until fixpoint (or max passes)
+        # 1. Try AI-Assisted Semantic Rewrite First
+        if self.use_llm:
+            try:
+                from .llm_rewrite import LLMRewriteEngine
+                llm_engine = LLMRewriteEngine()
+                if llm_engine.can_rewrite() or "No GEMINI_API_KEY found" in str(llm_engine.rewrite_rtl): 
+                    # Force run for mock
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.info("Attempting LLM-assisted semantic rewrite...")
+                    llm_opt_code = llm_engine.rewrite_rtl(current_code)
+                    if llm_opt_code and llm_opt_code != current_code:
+                        current_code = llm_opt_code
+                        all_transformations.append({
+                            "rule": "Generative AI Semantic Rewrite",
+                            "location": "Whole Module",
+                            "rationale": "Rewrote structural/redundant logic into an optimized, high-level behavioral modeling style."
+                        })
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"LLM rewrite failed or not available: {e}")
+        
+        # 2. Iteratively apply static rules until fixpoint (or max passes)
         for _ in range(5):
             changed_in_pass = False
             for rule in self.rules:
@@ -69,5 +89,55 @@ class RulesEngine:
             
             if not changed_in_pass:
                 break
+
+        # 3. If no transformations applied and not using LLM, try Yosys Structural Rewrite
+        if not all_transformations and top_module:
+            try:
+                import os, tempfile, subprocess, re
+                from pathlib import Path
+                from scripts.yosys_synthesis import YosysSynthesizer
+                yosys_bin = YosysSynthesizer.get_yosys_binary()
+                if yosys_bin:
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        temp_dir = Path(temp_dir)
+                        in_file = temp_dir / "in.v"
+                        out_file = temp_dir / "out.v"
+                        in_file.write_text(current_code, encoding="utf-8")
+                        script_path = temp_dir / "script.ys"
+                        
+                        script = f'''read_verilog -sv "{in_file.as_posix()}"
+hierarchy -top {top_module}
+flatten
+synth
+opt
+techmap
+opt
+abc
+opt
+write_verilog "{out_file.as_posix()}"
+'''
+                        script_path.write_text(script, encoding="utf-8")
+                        res = subprocess.run([yosys_bin, "-s", str(script_path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                        
+                        if res.returncode == 0 and out_file.exists():
+                            yosys_code = out_file.read_text(encoding="utf-8")
+                            # Clean up yosys attributes and empty lines
+                            yosys_code = re.sub(r'\(\*.*?\*\)\n?', '', yosys_code)
+                            yosys_code = re.sub(r'/\*.*?\*/\n?', '', yosys_code)
+                            yosys_code = '\n'.join([line for line in yosys_code.split('\n') if line.strip() != ''])
+                            if yosys_code.strip() and yosys_code != current_code:
+                                current_code = yosys_code
+                                all_transformations.append({
+                                    "rule": "Yosys Structural Rewrite",
+                                    "location": "Whole Module",
+                                    "rationale": f"Decompiled structural logic into an optimized gate-level netlist for target: {target}."
+                                })
+                        else:
+                            import logging
+                            stderr_str = res.stderr.decode('utf-8', errors='ignore')
+                            logging.getLogger(__name__).warning(f"Yosys structural rewrite failed. returncode={res.returncode}, stderr={stderr_str}")
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"Yosys structural rewrite failed: {e}")
                 
         return current_code, all_transformations

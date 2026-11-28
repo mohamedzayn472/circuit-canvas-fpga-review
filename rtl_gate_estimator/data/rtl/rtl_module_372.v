@@ -1,24 +1,16 @@
 module rtl_module_372 (
-input wire [3:0] in_0,
-    input wire [3:0] in_1,
-    output wire [3:0] out_0,
-    output reg [3:0] out_1
+    input wire [32-1:0] in_0,
+    input wire [32-1:0] in_1,
+    input wire [32-1:0] in_2,
+    output wire [32-1:0] out_0,
+    output wire [32-1:0] out_1
 );
 
-    // Combinational assigns
-    wire [3:0] w_0;
-    wire [3:0] w_1;
-    wire [3:0] w_2;
-    wire [3:0] w_3;
-    assign w_0 = in_0 + in_1;
-    assign w_1 = in_1 | in_0;
-    assign w_2 = in_1 + in_0;
-    assign w_3 = in_1 + in_0;
-    assign out_0 = in_0 + w_2;
+    wire [32-1:0] tmp_0;
+    wire [32-1:0] tmp_1;
 
-    // Behavioral always block
-    always @(*) begin
-        out_1 = in_1 | w_1;
-    end
-
+    assign tmp_0 = in_2 - in_1;
+    assign tmp_1 = in_2 + in_1;
+    assign out_0 = tmp_1 ^ in_0;
+    assign out_1 = tmp_0 ^ in_1;
 endmodule

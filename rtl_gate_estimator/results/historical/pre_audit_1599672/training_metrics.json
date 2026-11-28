@@ -1,0 +1,159 @@
+{
+  "timestamp": "2026-08-24T16:01:56.520750+00:00",
+  "model_type": "RandomForest",
+  "target": "gate_count",
+  "num_features": 24,
+  "feature_columns": [
+    "struct_num_inputs",
+    "struct_num_outputs",
+    "struct_num_wires",
+    "struct_num_instances",
+    "complex_and_gates",
+    "complex_or_gates",
+    "complex_xor_gates",
+    "complex_not_gates",
+    "complex_nand_gates",
+    "complex_nor_gates",
+    "complex_add_ops",
+    "complex_sub_ops",
+    "complex_mul_ops",
+    "complex_compare_ops",
+    "complex_shift_ops",
+    "complex_mux_ops",
+    "complex_concat_ops",
+    "complex_always_blocks",
+    "complex_proc_assigns",
+    "complex_case_branches",
+    "complex_lines",
+    "complex_chars",
+    "bitwidth_avg",
+    "bitwidth_max"
+  ],
+  "split_sizes": {
+    "train": 350,
+    "val": 75,
+    "test": 75
+  },
+  "metrics": {
+    "train": {
+      "mse": 11901.296261998055,
+      "mae": 29.375874889554886,
+      "r2": 0.9821555099915721
+    },
+    "val": {
+      "mse": 7932.1554649068785,
+      "mae": 36.26538648610647,
+      "r2": 0.9878627545002099
+    },
+    "test": {
+      "mse": 12819.310844840775,
+      "mae": 36.6348975863026,
+      "r2": 0.8486858944752733
+    }
+  },
+  "feature_importance": [
+    {
+      "feature": "bitwidth_avg",
+      "importance": 0.8125792139422948
+    },
+    {
+      "feature": "complex_mul_ops",
+      "importance": 0.14742240143676916
+    },
+    {
+      "feature": "complex_chars",
+      "importance": 0.013317344694967335
+    },
+    {
+      "feature": "bitwidth_max",
+      "importance": 0.00936317446560863
+    },
+    {
+      "feature": "complex_lines",
+      "importance": 0.003971840582676075
+    },
+    {
+      "feature": "struct_num_wires",
+      "importance": 0.0037897174547542765
+    },
+    {
+      "feature": "complex_sub_ops",
+      "importance": 0.0027860854688189058
+    },
+    {
+      "feature": "struct_num_outputs",
+      "importance": 0.002381449282579459
+    },
+    {
+      "feature": "complex_add_ops",
+      "importance": 0.0015145190992488452
+    },
+    {
+      "feature": "struct_num_inputs",
+      "importance": 0.0006891118088397022
+    },
+    {
+      "feature": "complex_proc_assigns",
+      "importance": 0.0006529253787649948
+    },
+    {
+      "feature": "complex_case_branches",
+      "importance": 0.0005694395446413428
+    },
+    {
+      "feature": "complex_xor_gates",
+      "importance": 0.00030371853393990826
+    },
+    {
+      "feature": "complex_or_gates",
+      "importance": 0.00017091463235744276
+    },
+    {
+      "feature": "complex_nor_gates",
+      "importance": 0.0001472450027855501
+    },
+    {
+      "feature": "complex_compare_ops",
+      "importance": 9.675382849826226e-05
+    },
+    {
+      "feature": "complex_nand_gates",
+      "importance": 8.904243829200374e-05
+    },
+    {
+      "feature": "complex_and_gates",
+      "importance": 8.854165532708714e-05
+    },
+    {
+      "feature": "complex_not_gates",
+      "importance": 3.598669863062239e-05
+    },
+    {
+      "feature": "complex_always_blocks",
+      "importance": 3.057405020553103e-05
+    },
+    {
+      "feature": "struct_num_instances",
+      "importance": 0.0
+    },
+    {
+      "feature": "complex_shift_ops",
+      "importance": 0.0
+    },
+    {
+      "feature": "complex_mux_ops",
+      "importance": 0.0
+    },
+    {
+      "feature": "complex_concat_ops",
+      "importance": 0.0
+    }
+  ],
+  "hyperparameters": {
+    "n_estimators": 200,
+    "max_depth": 20,
+    "min_samples_split": 5,
+    "min_samples_leaf": 2,
+    "random_state": 42
+  }
+}

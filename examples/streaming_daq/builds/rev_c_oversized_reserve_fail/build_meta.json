@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "revision": "rev-c-fifo16384",
+  "git_branch": "main",
+  "top_module": "streaming_daq_top",
+  "parameters": {
+    "ADDR_WIDTH": 14
+  },
+  "defines": [],
+  "source_digest": "4a2a044eb8cdec2545e2fd021496ee370cf79b6ef49230cccc02a36e358cfc6a",
+  "source_files": [
+    "sample_gen.v",
+    "sync_fifo.v",
+    "daq_consumer.v",
+    "streaming_daq_top.v"
+  ],
+  "constraints_sha256": "53e70b88847c36b2295a94d4a700dc1cd81f95dbc61e5a093c18ba6ec0d1c67f",
+  "device_part": "LFE5U-25F-6BG381C",
+  "package": "CABGA381",
+  "speed_grade": "6",
+  "flow_strategy": "yosys synth_ecp5 + nextpnr-ecp5 --timing-allow-fail",
+  "yosys_version": "Yosys 0.67+84 (git sha1 e2c27aaaf, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 13.2.1)",
+  "nextpnr_version": "\"nextpnr-ecp5\" -- Next Generation Place and Route (Version nextpnr-0.10-95-gddc6c8c8)",
+  "seed": 1,
+  "timing_allow_fail": true,
+  "build_completed": true,
+  "failed_stage": null,
+  "bitstream_generated": true,
+  "timestamp_utc": "2026-11-28T04:26:12.543380+00:00",
+  "elapsed_seconds": 8.297
+}

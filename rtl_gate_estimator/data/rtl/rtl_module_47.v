@@ -1,22 +1,14 @@
 module rtl_module_47 (
-input wire [15:0] in_0,
-    input wire [15:0] in_1,
-    input wire [15:0] in_2,
-    input wire [15:0] in_3,
-    input wire [0:0] sel,
-    output reg [15:0] out_0
+    input wire [16-1:0] in_0,
+    input wire [16-1:0] in_1,
+    input wire [16-1:0] in_2,
+    output wire [16-1:0] out_0
 );
 
-    always @(*) begin
-        if (sel == 1'd0) begin
-            out_0 = in_1 + in_2;
-        end
-        else if (sel == 1'd1) begin
-            out_0 = in_2 - in_0;
-        end
-        else begin
-            out_0 = 16'b0;
-        end
-    end
+    wire [16-1:0] tmp_0;
+    wire [16-1:0] tmp_1;
 
+    assign tmp_0 = in_2 - in_1;
+    assign tmp_1 = in_0 * in_1;
+    assign out_0 = tmp_1 + in_0;
 endmodule

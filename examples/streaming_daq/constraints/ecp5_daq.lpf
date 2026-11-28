@@ -1,0 +1,29 @@
+# Lattice ECP5 reference LPF constraints for streaming_daq_top (LFE5U-25F-6BG381C)
+#
+# PORT AUDIT (27 total top-level I/O pads):
+# - Explicitly located + IOBUF (4 pins): clk_sys, rst_n, acq_enable, ext_stall_in
+# - IOBUF only, auto-placed without SITE LOCATE (4 pins): fifo_full_led, fifo_empty_led, overflow_sticky, seq_err_sticky
+# - Unconstrained, auto-placed via nextpnr-ecp5 --lpf-allow-unconstrained (19 pins): stat_sel[2:0], stat_out[15:0]
+#
+# This LPF models a 100.0 MHz silicon timing reference on CABGA381. Physical board deployment
+# requires assigning LOCATE COMP + bank-compatible IOBUF voltage/pull constraints for your exact board.
+
+FREQUENCY PORT "clk_sys" 100.0 MHz;
+FREQUENCY NET "clk_sys" 100.0 MHz;
+
+LOCATE COMP "clk_sys" SITE "P3";
+IOBUF PORT "clk_sys" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "rst_n" SITE "B1";
+IOBUF PORT "rst_n" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "acq_enable" SITE "C1";
+IOBUF PORT "acq_enable" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "ext_stall_in" SITE "D1";
+IOBUF PORT "ext_stall_in" IO_TYPE=LVCMOS33;
+
+IOBUF PORT "fifo_full_led" IO_TYPE=LVCMOS33;
+IOBUF PORT "fifo_empty_led" IO_TYPE=LVCMOS33;
+IOBUF PORT "overflow_sticky" IO_TYPE=LVCMOS33;
+IOBUF PORT "seq_err_sticky" IO_TYPE=LVCMOS33;
