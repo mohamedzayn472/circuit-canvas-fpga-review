@@ -1,32 +1,22 @@
 <div align="center">
-  <img src="dashboard/public/icon.svg" alt="AICHD project mark" width="110" />
-  <h1>AICHD</h1>
-  <p><strong>Explainable RTL gate-count estimation with synthesis evidence and verification-aware optimization.</strong></p>
-  <p>
-    <a href="https://github.com/mohamedzayn472/aichd-rtl-gate-dashboard"><img src="https://img.shields.io/badge/status-research%20prototype-14233f?style=for-the-badge" alt="Research prototype" /></a>
-    <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=next.js&logoColor=white" alt="Next.js 15" /></a>
-    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11 or newer" /></a>
-    <a href="https://yosyshq.net/yosys/"><img src="https://img.shields.io/badge/Yosys-synthesis-ef7d00?style=for-the-badge" alt="Yosys synthesis" /></a>
-  </p>
-  <p>
-    <a href="https://github.com/mohamedzayn472/aichd-rtl-gate-dashboard"><img src="https://img.shields.io/github/last-commit/mohamedzayn472/aichd-rtl-gate-dashboard?style=flat-square&color=22c55e" alt="Last commit" /></a>
-    <a href="https://github.com/mohamedzayn472/aichd-rtl-gate-dashboard"><img src="https://img.shields.io/github/repo-size/mohamedzayn472/aichd-rtl-gate-dashboard?style=flat-square&color=3b82f6" alt="Repository size" /></a>
-  </p>
+  <img src="dashboard/public/icon.svg" alt="" width="82" />
+  <h1>Circuit Canvas FPGA Review</h1>
+  <p><strong>Review hardware changes with measurable evidence.</strong></p>
 </div>
 
----
+## Project direction
 
-## What is AICHD?
+Circuit Canvas is an engineering workspace for RTL estimation and FPGA design review. The published dashboard estimates generic RTL cell counts, explains the model output, and shows synthesis evidence where available.
 
-AICHD is an end-to-end research and engineering platform for estimating the hardware cost of Verilog/SystemVerilog RTL before a full synthesis run. It combines a lightweight machine-learning estimator with Yosys-backed synthesis evidence, TreeSHAP explanations, ablation analysis, and a safety-gated optimization workbench.
+The FPGA review workflow is in development. It compares native reports for two builds of the same target and shows changes in timing, resource use, and the capacity reserved for the rest of the project. The native build reports support the review verdict. ML estimates are available for early exploration.
 
-The project is designed to answer three practical questions early in the RTL workflow:
+| Workflow | Status |
+|---|---|
+| RTL estimation, explanations, and synthesis evidence | Available in the published repository |
+| FPGA revision comparison and offline review reports | In development |
+| Hosted pull-request review and physical-board validation | Pending |
 
-1. **How large is this design likely to be?**
-2. **Which source-level features drive the estimate?**
-3. **Can a candidate rewrite be accepted without changing the design’s function?**
-
-The active web application uses a light technical **Circuit Canvas** interface and exposes the workflow through an interactive Next.js dashboard.
+[Run the dashboard locally](#quick-start) · [Browse the research results](rtl_gate_estimator/results/) · [Read the backend documentation](rtl_gate_estimator/README.md)
 
 ## At a glance
 
@@ -189,7 +179,7 @@ python scripts/predict.py --input path/to/design.v --json
 
 ## Safety and limitations
 
-AICHD separates model evidence from synthesis and proof evidence. An ML estimate remains available when synthesis fails, but corrected RTL is not exposed unless the candidate passes the applicable verification gates and demonstrates a measured improvement. Sequential or unsupported designs may be withheld with diagnostics.
+Circuit Canvas separates model evidence from synthesis and proof evidence. An ML estimate remains available when synthesis fails, but corrected RTL is not exposed unless the candidate passes the applicable verification gates and demonstrates a measured improvement. Sequential or unsupported designs may be withheld with diagnostics.
 
 The current model is not a replacement for signoff synthesis. Its open-source stress-test result demonstrates that source-level features learned from generated RTL do not automatically generalize to large, hierarchical, parameterized, or memory-dominated designs.
 
