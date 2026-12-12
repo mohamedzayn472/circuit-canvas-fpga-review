@@ -278,9 +278,24 @@ def test_11_exact_agreement_native_json_md_html(tmp_path):
     assert f"{cand_fmax:.2f}" in md_text and f"{cand_fmax:.2f}" in html_text
 
 
+def test_iverilog_compile_failure_never_runs_previous_output(tmp_path):
+    if not resolve_fpga_tool("iverilog", "AICHD_IVERILOG_BIN") or not resolve_fpga_tool("vvp", "AICHD_VVP_BIN"):
+        pytest.skip("Icarus Verilog unavailable in test environment")
+    source = tmp_path / "check.v"
+    source.write_text('module check_top; initial $display("FIRST_RUN"); endmodule\n', encoding="ascii")
+    first = run_iverilog_simulation(verilog_files=[source], work_dir=tmp_path)
+    assert first["ok"] and "FIRST_RUN" in first["stdout"]
+    source.write_text("module check_top; assign = ; endmodule\n", encoding="ascii")
+    failed = run_iverilog_simulation(verilog_files=[source], work_dir=tmp_path)
+    assert not failed["ok"] and failed["stage"] == "compile"
+    assert failed["compile_rc"] != 0
+    assert failed["run_cmd"] is None and failed["run_rc"] is None
+    assert "FIRST_RUN" not in failed["stdout"]
+
+
 def test_12_iverilog_daq_simulation(tmp_path):
     iverilog = resolve_fpga_tool("iverilog", "AICHD_IVERILOG_BIN")
-    vvp = resolve_fpga_tool("vvp")
+    vvp = resolve_fpga_tool("vvp", "AICHD_VVP_BIN")
     if not iverilog or not vvp:
         pytest.skip("Icarus Verilog unavailable in test environment")
 

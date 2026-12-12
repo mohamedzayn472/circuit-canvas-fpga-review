@@ -1,0 +1,52 @@
+name: Review regression tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install simulator and test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y iverilog
+          command -v iverilog
+          command -v vvp
+          python -m pip install pytest pyyaml
+      - name: Run DAQ simulation and portable review checks
+        run: |
+          python rtl_gate_estimator/scripts/run_daq_simulation.py
+          python -m pytest -q rtl_gate_estimator/tests/test_fpga_review_scenarios.py \
+            rtl_gate_estimator/tests/test_release_blocker_acceptance.py \
+            -k 'not matrix_h_windows and not launcher_rejects and not matrix_a_e_f_g'
+
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: node node_modules/typescript/bin/tsc --noEmit --incremental false

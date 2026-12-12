@@ -58,7 +58,10 @@ def run_iverilog_simulation(
             raise FileNotFoundError(f"Verilog source not found: {sp}")
 
     env = _oss_cad_env(temp_dir=tmp_dir)
-    ver_proc = subprocess.run([iverilog_bin, "-V"], capture_output=True, text=True, env=env, shell=False)
+    ver_proc = subprocess.run(
+        [iverilog_bin, "-V"], capture_output=True, text=True, env=env,
+        shell=False, input="", timeout=timeout,
+    )
     iverilog_version = (ver_proc.stdout or ver_proc.stderr or "").strip().splitlines()[0] if (ver_proc.stdout or ver_proc.stderr) else "unknown"
 
     vvp_out = work / vvp_filename
@@ -69,6 +72,9 @@ def run_iverilog_simulation(
 
     c_proc = subprocess.run(
         compile_cmd,
+        # Compile from files only. Give Windows Icarus a real pipe at EOF
+        # instead of inheriting a test runner's redirected stdin.
+        input="",
         cwd=work,
         capture_output=True,
         text=True,
