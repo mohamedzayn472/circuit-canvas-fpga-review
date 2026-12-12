@@ -157,5 +157,35 @@ test("Public demo boundary disables local dir compare while review history round
   const reloaded = mod.readReviewHistory();
   assert.equal(reloaded[0].review.decision.verdict, "PASS");
   assert.equal(reloaded[0].review.clocks[0].candidate_achieved_mhz, passJson.clocks[0].candidate_achieved_mhz);
+  assert.equal(reloaded[0].review.resources.find((r) => r.resource_id === "DP16KD").candidate_used, 1);
+
+  const exportedMd = mod.renderReviewMarkdownClient(reloaded[0].review);
+  assert.match(exportedMd, /123\.32 MHz/);
+  assert.match(exportedMd, /`DP16KD`: base=0, candidate=1/);
+
+  const incDoc = structuredClone(passJson);
+  incDoc.decision.verdict = "INCOMPLETE";
+  incDoc.decision.exit_code = 3;
+  incDoc.decision.review_mode = "revision_verified";
+  incDoc.decision.revision_verified = false;
+  incDoc.checks = [
+    {
+      id: "build_spec_provenance:candidate",
+      category: "provenance",
+      status: "INCOMPLETE",
+      code: "MISSING_CANDIDATE_BUILD_SPEC_SHA256",
+      message: "Candidate build artifact is missing required build_spec_sha256 digest.",
+    },
+  ];
+  mod.saveReviewToHistory({
+    id: "roundtrip-inc",
+    savedAtIso: "2026-11-28T07:05:00Z",
+    sourceLabel: "Incomplete Spec Proof",
+    review: incDoc,
+  });
+  const afterBoth = mod.readReviewHistory();
+  assert.equal(afterBoth.length, 2);
+  assert.equal(afterBoth[0].review.decision.verdict, "INCOMPLETE");
+  assert.equal(afterBoth[1].review.decision.verdict, "PASS");
   delete globalThis.window;
 });

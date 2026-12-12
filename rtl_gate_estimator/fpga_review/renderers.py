@@ -57,6 +57,10 @@ def render_markdown(review: Dict[str, Any]) -> str:
     ]
     if proj.get("policy_modified_in_pr"):
         lines.extend(["", "> **[POLICY CHANGED IN PR]** Active clock or resource reserve rules changed in this pull request."])
+    if proj.get("build_spec_changed"):
+        exp_b_spec = str(proj.get("expected_base_build_spec_sha256") or "unrecorded")[:12]
+        exp_c_spec = str(proj.get("expected_candidate_build_spec_sha256") or "unrecorded")[:12]
+        lines.extend(["", f"> **[BUILD SPEC CHANGED]** Intentionally comparing distinct approved build specs (`{exp_b_spec}` -> `{exp_c_spec}`)."])
     if is_demo:
         lines.extend(["", "> **[DEMO EXAMPLE ONLY]** Uses bundled reference artifacts from `examples/streaming_daq`; not pull-request revision evidence."])
     if exec_mode == "report_only_advisory" and str(dec.get("verdict")) != "PASS":
@@ -72,7 +76,9 @@ def render_markdown(review: Dict[str, Any]) -> str:
         "| Attribute | Base Build | Candidate Build |",
         "| --- | --- | --- |",
         f"| Directory / Label | `{base.get('label', 'Unavailable')}` | `{cand.get('label', 'Unavailable')}` |",
+        f"| Target ID | `{base_prov.get('target_id') or 'unrecorded'}` | `{cand_prov.get('target_id') or 'unrecorded'}` |",
         f"| Git Commit SHA | `{base_prov.get('git_commit_sha') or 'unrecorded / unverified'}` | `{cand_prov.get('git_commit_sha') or 'unrecorded / unverified'}` |",
+        f"| Build Spec SHA-256 | `{str(base_prov.get('build_spec_sha256') or 'unrecorded')[:12]}` | `{str(cand_prov.get('build_spec_sha256') or 'unrecorded')[:12]}` |",
         f"| Revision Label | `{base_prov.get('revision_label') or base_prov.get('revision', 'unrecorded')}` | `{cand_prov.get('revision_label') or cand_prov.get('revision', 'unrecorded')}` |",
         f"| Top Module | `{base_prov.get('top_module', 'unrecorded')}` | `{cand_prov.get('top_module', 'unrecorded')}` |",
         f"| Device | `{(base.get('device') or {}).get('part', 'unknown')}` | `{(cand.get('device') or {}).get('part', 'unknown')}` |",
@@ -267,8 +273,8 @@ def render_html(review: Dict[str, Any]) -> str:
     <span class="badge badge-warn">{esc(str(dec.get('review_mode') or 'local_unverified'))}</span>
     <h1>{esc(str(proj.get('name', 'Project')))} &mdash; FPGA Revision Review</h1>
     <p>{esc(str(dec.get('headline', '')))}</p>
-    <p class="note">Base commit: <code>{esc(str((base.get('provenance') or {}).get('git_commit_sha') or 'unrecorded'))}</code> ({esc(str((base.get('provenance') or {}).get('revision_label') or 'unrecorded'))}) &rarr; Candidate commit: <code>{esc(str((cand.get('provenance') or {}).get('git_commit_sha') or 'unrecorded'))}</code> ({esc(str((cand.get('provenance') or {}).get('revision_label') or 'unrecorded'))})</p>
-    <p class="note">Device: <code>{esc(str(proj.get('target_part')))}</code> &middot; Required stage: <code>{esc(str(proj.get('required_stage')))}</code> &middot; Execution mode: <code>{esc(str(dec.get('execution_mode') or 'enforcing'))}</code> &middot; Largest change: <strong>{esc(str(dec.get('largest_relevant_change')))}</strong></p>
+    <p class="note">Base commit: <code>{esc(str((base.get('provenance') or {}).get('git_commit_sha') or 'unrecorded'))}</code> ({esc(str((base.get('provenance') or {}).get('revision_label') or 'unrecorded'))}, spec <code>{esc(str((base.get('provenance') or {}).get('build_spec_sha256') or 'unrecorded')[:12])}</code>) &rarr; Candidate commit: <code>{esc(str((cand.get('provenance') or {}).get('git_commit_sha') or 'unrecorded'))}</code> ({esc(str((cand.get('provenance') or {}).get('revision_label') or 'unrecorded'))}, spec <code>{esc(str((cand.get('provenance') or {}).get('build_spec_sha256') or 'unrecorded')[:12])}</code>)</p>
+    <p class="note">Device: <code>{esc(str(proj.get('target_part')))}</code> &middot; Target ID: <code>{esc(str(proj.get('target_id') or (cand.get('provenance') or {}).get('target_id') or 'unrecorded'))}</code> &middot; Required stage: <code>{esc(str(proj.get('required_stage')))}</code> &middot; Execution mode: <code>{esc(str(dec.get('execution_mode') or 'enforcing'))}</code> &middot; Largest change: <strong>{esc(str(dec.get('largest_relevant_change')))}</strong></p>
   </header>
 
   <section class="card">

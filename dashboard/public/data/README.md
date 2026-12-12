@@ -1,6 +1,8 @@
-# Circuit Canvas FPGA Review
-
-**Review hardware changes with measurable evidence.**
+<div align="center">
+  <img src="dashboard/public/icon.svg" alt="Circuit Canvas mark" width="82" />
+  <h1>Circuit Canvas FPGA Review</h1>
+  <p><strong>Review hardware changes with measurable evidence.</strong></p>
+</div>
 
 Circuit Canvas compares the native build reports for two revisions of an FPGA design. It shows how a change affects routed clock performance, device utilization, and the resources reserved for the rest of the project.
 

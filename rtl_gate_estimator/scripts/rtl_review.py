@@ -53,6 +53,10 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         top_module=args.top,
         expected_base_git_sha=args.expected_base_sha,
         expected_candidate_git_sha=args.expected_candidate_sha,
+        expected_target_id=args.expected_target_id,
+        expected_build_spec_sha256=args.expected_build_spec_sha256,
+        expected_base_build_spec_sha256=args.expected_base_build_spec_sha256,
+        expected_candidate_build_spec_sha256=args.expected_candidate_build_spec_sha256,
         config_name=str(args.config),
         execution_mode=exec_mode,
         is_demo_example=bool(args.demo_example),
@@ -120,6 +124,10 @@ def main(argv: List[str] | None = None) -> int:
     cmp_p.add_argument("--top", help="Explicit top module name override")
     cmp_p.add_argument("--expected-base-sha", help="Expected git commit SHA for baseline artifact freshness check")
     cmp_p.add_argument("--expected-candidate-sha", help="Expected git commit SHA for candidate artifact freshness check")
+    cmp_p.add_argument("--expected-target-id", help="Require both artifacts to record this exact target_id and valid build_spec_sha256")
+    cmp_p.add_argument("--expected-build-spec-sha256", help="Trusted 64-hex SHA-256 build spec digest required for both sides")
+    cmp_p.add_argument("--expected-base-build-spec-sha256", help="Explicit trusted 64-hex SHA-256 build spec digest for baseline")
+    cmp_p.add_argument("--expected-candidate-build-spec-sha256", help="Explicit trusted 64-hex SHA-256 build spec digest for candidate")
     cmp_p.add_argument("--report-only", action="store_true", help="Write review bundle and exit 0 even on FAIL/INCOMPLETE")
     cmp_p.add_argument("--demo-example", action="store_true", help="Mark output explicitly as an example demonstration")
     cmp_p.add_argument("--stdout-json", action="store_true", help="Print full review.json to stdout")

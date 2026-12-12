@@ -17,6 +17,7 @@ from .schema import (
     REVIEW_SCHEMA_VERSION,
     STAGE_ORDER,
     normalize_git_sha,
+    normalize_sha256,
     parse_ecp5_part_descriptor,
 )
 
@@ -228,6 +229,140 @@ def _verify_side_revision(
     }
 
 
+def _verify_side_target_binding(
+    side: str,
+    obj: Dict[str, Any],
+    norm_expected_tid: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """Require an existing build artifact to record the exact expected target_id."""
+    if not obj.get("exists"):
+        return None
+    side_upper = side.upper()
+    side_cap = side.capitalize()
+    check_id = f"target_binding:{side}"
+    if norm_expected_tid is None:
+        return {
+            "id": check_id,
+            "category": "provenance",
+            "status": "INCOMPLETE",
+            "code": "INVALID_EXPECTED_TARGET_ID",
+            "message": "Expected target_id supplied to review is empty or invalid.",
+        }
+    raw_tid = (obj.get("provenance") or {}).get("target_id")
+    rec_tid = raw_tid.strip() if isinstance(raw_tid, str) else ""
+    if not rec_tid:
+        return {
+            "id": check_id,
+            "category": "provenance",
+            "status": "INCOMPLETE",
+            "code": f"MISSING_{side_upper}_TARGET_ID",
+            "message": f"{side_cap} build artifact is missing required target_id (expected '{norm_expected_tid}').",
+        }
+    if rec_tid != norm_expected_tid:
+        return {
+            "id": check_id,
+            "category": "provenance",
+            "status": "INCOMPLETE",
+            "code": f"MISMATCHED_{side_upper}_TARGET_ID",
+            "message": f"{side_cap} artifact target_id '{rec_tid}' does not match expected target '{norm_expected_tid}'.",
+        }
+    return {
+        "id": check_id,
+        "category": "provenance",
+        "status": "PASS",
+        "code": f"VERIFIED_{side_upper}_TARGET_ID",
+        "message": f"{side_cap} artifact target_id matches '{norm_expected_tid}'.",
+    }
+
+
+def _verify_side_build_spec(
+    side: str,
+    obj: Dict[str, Any],
+    expected_spec_raw: Optional[str],
+) -> Tuple[Optional[Dict[str, Any]], Optional[str], bool]:
+    """Validate recorded build_spec_sha256 for one side and compare against an expected digest if given."""
+    side_upper = side.upper()
+    side_cap = side.capitalize()
+    check_id = f"build_spec_provenance:{side}"
+
+    norm_expected: Optional[str] = None
+    if expected_spec_raw is not None:
+        norm_expected = normalize_sha256(expected_spec_raw)
+        if norm_expected is None:
+            return (
+                {
+                    "id": check_id,
+                    "category": "provenance",
+                    "status": "INCOMPLETE",
+                    "code": f"INVALID_EXPECTED_{side_upper}_BUILD_SPEC_SHA256",
+                    "message": f"Expected {side} build_spec_sha256 is empty or not a valid 64-char hex SHA-256 digest.",
+                },
+                None,
+                False,
+            )
+
+    if not obj.get("exists"):
+        return None, norm_expected, False
+
+    raw_spec = (obj.get("provenance") or {}).get("build_spec_sha256")
+    if raw_spec is None or (isinstance(raw_spec, str) and not raw_spec.strip()):
+        return (
+            {
+                "id": check_id,
+                "category": "provenance",
+                "status": "INCOMPLETE",
+                "code": f"MISSING_{side_upper}_BUILD_SPEC_SHA256",
+                "message": f"{side_cap} build artifact is missing required build_spec_sha256 digest.",
+            },
+            norm_expected,
+            False,
+        )
+
+    rec_spec = normalize_sha256(raw_spec)
+    if rec_spec is None:
+        return (
+            {
+                "id": check_id,
+                "category": "provenance",
+                "status": "INCOMPLETE",
+                "code": f"MALFORMED_{side_upper}_BUILD_SPEC_SHA256",
+                "message": f"{side_cap} artifact build_spec_sha256 '{raw_spec}' is not a valid 64-char hex SHA-256 digest.",
+            },
+            norm_expected,
+            False,
+        )
+
+    if norm_expected is not None:
+        if rec_spec != norm_expected:
+            return (
+                {
+                    "id": check_id,
+                    "category": "provenance",
+                    "status": "INCOMPLETE",
+                    "code": f"MISMATCHED_{side_upper}_BUILD_SPEC_SHA256",
+                    "message": (
+                        f"{side_cap} artifact build_spec_sha256 '{rec_spec[:12]}' does not match "
+                        f"expected trusted digest '{norm_expected[:12]}'."
+                    ),
+                },
+                norm_expected,
+                False,
+            )
+        return (
+            {
+                "id": check_id,
+                "category": "provenance",
+                "status": "PASS",
+                "code": f"VERIFIED_{side_upper}_BUILD_SPEC_SHA256",
+                "message": f"{side_cap} build_spec_sha256 verified ('{rec_spec[:12]}').",
+            },
+            norm_expected,
+            True,
+        )
+
+    return None, norm_expected, False
+
+
 def compare_builds(
     base_path: str | Path,
     candidate_path: str | Path,
@@ -239,11 +374,15 @@ def compare_builds(
     expected_base_git_sha: Optional[str] = None,
     expected_candidate_git_sha: Optional[str] = None,
     expected_target_id: Optional[str] = None,
+    expected_build_spec_sha256: Optional[str] = None,
+    expected_base_build_spec_sha256: Optional[str] = None,
+    expected_candidate_build_spec_sha256: Optional[str] = None,
     policy_sha256: Optional[str] = None,
     policy_modified_in_pr: Optional[bool] = None,
     config_name: str = "project_config.yaml",
     execution_mode: str = "enforcing",
     is_demo_example: bool = False,
+    evidence_errors: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Run deterministic FPGA engineering review comparing candidate build against baseline build."""
     try:
@@ -291,19 +430,87 @@ def compare_builds(
     if cand_rev_chk is not None:
         checks.append(cand_rev_chk)
 
-    if expected_target_id:
+    if expected_target_id is not None:
+        norm_tid = expected_target_id.strip() if isinstance(expected_target_id, str) and expected_target_id.strip() else None
         for side_lbl, obj in (("base", base), ("candidate", cand)):
-            if not obj.get("exists"):
-                continue
-            rec_tid = (obj.get("provenance") or {}).get("target_id")
-            if rec_tid and str(rec_tid) != str(expected_target_id):
+            tid_chk = _verify_side_target_binding(side_lbl, obj, norm_tid)
+            if tid_chk is not None:
+                checks.append(tid_chk)
+
+    enforce_build_spec = (
+        expected_target_id is not None
+        or expected_build_spec_sha256 is not None
+        or expected_base_build_spec_sha256 is not None
+        or expected_candidate_build_spec_sha256 is not None
+    )
+    eff_exp_base_spec = (
+        expected_base_build_spec_sha256 if expected_base_build_spec_sha256 is not None else expected_build_spec_sha256
+    )
+    eff_exp_cand_spec = (
+        expected_candidate_build_spec_sha256 if expected_candidate_build_spec_sha256 is not None else expected_build_spec_sha256
+    )
+    norm_exp_base_spec: Optional[str] = None
+    norm_exp_cand_spec: Optional[str] = None
+    build_spec_changed = False
+
+    if enforce_build_spec:
+        b_spec_chk, norm_exp_base_spec, b_spec_ok = _verify_side_build_spec("base", base, eff_exp_base_spec)
+        if b_spec_chk is not None:
+            checks.append(b_spec_chk)
+        c_spec_chk, norm_exp_cand_spec, c_spec_ok = _verify_side_build_spec("candidate", cand, eff_exp_cand_spec)
+        if c_spec_chk is not None:
+            checks.append(c_spec_chk)
+
+        base_rec_spec = normalize_sha256((base.get("provenance") or {}).get("build_spec_sha256"))
+        cand_rec_spec = normalize_sha256((cand.get("provenance") or {}).get("build_spec_sha256"))
+        if base.get("exists") and cand.get("exists") and base_rec_spec is not None and cand_rec_spec is not None:
+            if base_rec_spec != cand_rec_spec:
+                explicit_distinct_ok = bool(
+                    expected_base_build_spec_sha256 is not None
+                    and expected_candidate_build_spec_sha256 is not None
+                    and norm_exp_base_spec is not None
+                    and norm_exp_cand_spec is not None
+                    and b_spec_ok
+                    and c_spec_ok
+                )
+                if explicit_distinct_ok:
+                    build_spec_changed = True
+                    advisories.append({
+                        "severity": "WARNING",
+                        "code": "BUILD_SPEC_CHANGED_EXPECTED",
+                        "message": (
+                            f"Approved build specifications differ across revisions: "
+                            f"base '{base_rec_spec[:12]}' -> candidate '{cand_rec_spec[:12]}'."
+                        ),
+                    })
+                else:
+                    checks.append({
+                        "id": "build_spec_provenance:consistency",
+                        "category": "provenance",
+                        "status": "INCOMPLETE",
+                        "code": "MISMATCHED_BUILD_SPEC_SHA256_ACROSS_REVISIONS",
+                        "message": (
+                            f"Base build_spec_sha256 '{base_rec_spec[:12]}' differs from candidate '{cand_rec_spec[:12]}' "
+                            "without explicit approved expected digests for both sides."
+                        ),
+                    })
+            elif norm_exp_base_spec is None and norm_exp_cand_spec is None:
                 checks.append({
-                    "id": f"target_binding:{side_lbl}",
+                    "id": "build_spec_provenance:consistency",
                     "category": "provenance",
-                    "status": "INCOMPLETE",
-                    "code": f"MISMATCHED_{side_lbl.upper()}_TARGET_ID",
-                    "message": f"{side_lbl.capitalize()} artifact target_id '{rec_tid}' does not match expected target '{expected_target_id}'.",
+                    "status": "PASS",
+                    "code": "MATCHING_BUILD_SPEC_SHA256",
+                    "message": f"Baseline and candidate build_spec_sha256 match ('{base_rec_spec[:12]}').",
                 })
+
+    for key, message in (evidence_errors or {}).items():
+        checks.append({
+            "id": f"ci_evidence:{key}",
+            "category": "provenance",
+            "status": "INCOMPLETE",
+            "code": f"INVALID_{key.upper()}",
+            "message": message,
+        })
 
     if policy_modified_in_pr is True:
         advisories.append({
@@ -331,6 +538,11 @@ def compare_builds(
             "message": "Local directory comparison ran without commit SHA verification. Revision identity is unverified; do not treat as a revision-verified PR verdict.",
         })
 
+    provenance_bad = any(
+        c["status"] != "PASS"
+        for c in checks
+        if str(c.get("id", "")).startswith(("ci_evidence:", "revision_provenance:", "target_binding:", "build_spec_provenance:"))
+    )
     revision_verified = bool(
         expected_base_git_sha is not None
         and expected_candidate_git_sha is not None
@@ -338,6 +550,7 @@ def compare_builds(
         and base_rev_chk["status"] == "PASS"
         and cand_rev_chk is not None
         and cand_rev_chk["status"] == "PASS"
+        and not provenance_bad
     )
 
     # 2. Build completion, JSON validity, and stage checks
@@ -776,6 +989,9 @@ def compare_builds(
         "project": {
             "name": config.get("project_name") or Path(config_name).stem,
             "target_id": expected_target_id,
+            "expected_base_build_spec_sha256": norm_exp_base_spec,
+            "expected_candidate_build_spec_sha256": norm_exp_cand_spec,
+            "build_spec_changed": build_spec_changed,
             "config_file": Path(config_name).name,
             "config_version": str(config.get("schema_version") or CONFIG_SCHEMA_VERSION),
             "target_part": target_part,

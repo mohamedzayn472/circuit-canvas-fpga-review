@@ -11,6 +11,7 @@ REVIEW_SCHEMA_VERSION = "1.0.0"
 CONFIG_SCHEMA_VERSION = "1.0"
 
 _GIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?$")
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 def normalize_git_sha(value: Any) -> Optional[str]:
@@ -26,6 +27,16 @@ def normalize_git_sha(value: Any) -> Optional[str]:
 def is_valid_full_git_sha(value: Any) -> bool:
     """Return True only when value is a full 40-char (or 64-char) hexadecimal Git commit SHA."""
     return normalize_git_sha(value) is not None
+
+
+def normalize_sha256(value: Any) -> Optional[str]:
+    """Return lowercase 64-char hex SHA-256 digest, or None if missing/malformed."""
+    if not isinstance(value, str):
+        return None
+    clean = value.strip()
+    if _SHA256_RE.fullmatch(clean):
+        return clean.lower()
+    return None
 
 STAGE_ORDER: Dict[str, int] = {
     "unknown": 0,

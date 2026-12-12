@@ -32,9 +32,19 @@ CI_SCRIPT = REPO_ROOT / "rtl_gate_estimator" / "scripts" / "ci_fpga_review.py"
 SHA_BASE = "a1b2c3d000000000000000000000000000000001"
 SHA_CAND = "a1b2c3d999999999999999999999999999999999"  # Shares 7-char prefix a1b2c3d with SHA_BASE!
 SHA_OTHER = "f00d000000000000000000000000000000000002"
+SPEC_SHA_A = "1" * 64
+SPEC_SHA_B = "2" * 64
 
 
-def _copy_with_sha(src: Path, dst: Path, commit_sha: str | None, *, label: str | None = None) -> Path:
+def _copy_with_sha(
+    src: Path,
+    dst: Path,
+    commit_sha: str | None,
+    *,
+    label: str | None = None,
+    target_id: object = None,
+    build_spec_sha256: object = None,
+) -> Path:
     shutil.copytree(src, dst)
     meta_p = dst / "build_meta.json"
     meta = json.loads(meta_p.read_text(encoding="utf-8"))
@@ -52,6 +62,10 @@ def _copy_with_sha(src: Path, dst: Path, commit_sha: str | None, *, label: str |
         meta["git_dirty_inputs"] = False
         meta["revision"] = label or commit_sha
         meta["revision_label"] = label or commit_sha
+    if target_id is not None:
+        meta["target_id"] = target_id
+    if build_spec_sha256 is not None:
+        meta["build_spec_sha256"] = build_spec_sha256
     meta_p.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return dst
 
@@ -269,15 +283,41 @@ def test_matrix_a_e_f_g_end_to_end_local_ci_git_harness(tmp_path):
     _git("commit", "-m", "Unrelated RTL PR change")
     sha_unrelated = _git("rev-parse", "HEAD")
 
+    # Branch 3 (BROKEN RTL): commit syntax-invalid RTL on candidate (Case B: producer produces no usable report)
+    _git("checkout", "-B", "pr_broken", sha_base)
+    top_v.write_text(orig_top.replace("endmodule", "invalid_unclosed_syntax_error();\nendmodule"), encoding="utf-8")
+    _git("add", "rtl/streaming_daq_top.v")
+    _git("commit", "-m", "Candidate broken RTL synthesis failure")
+    sha_broken = _git("rev-parse", "HEAD")
+
+    # Branch 4 (POLICY EDIT): modify daq_project.yaml clock target without breaking build
+    _git("checkout", "-B", "pr_policy_edit", sha_pass)
+    cfg_txt = (repo / "daq_project.yaml").read_text(encoding="utf-8")
+    (repo / "daq_project.yaml").write_text(cfg_txt.replace("target_mhz: 100.0", "target_mhz: 95.0"), encoding="utf-8")
+    _git("add", "daq_project.yaml")
+    _git("commit", "-m", "Modify review policy in PR")
+    sha_policy_edit = _git("rev-parse", "HEAD")
+
+    # Branch 5 (UNAUTHORIZED BUILD SPEC EDIT): modify seed in fpga_build_spec.yaml cleanly
+    _git("checkout", "-B", "pr_spec_edit", sha_pass)
+    spec_edit = dict(spec_data)
+    spec_edit["seed"] = 7
+    spec_path.write_text(yaml.safe_dump(spec_edit), encoding="utf-8")
+    _git("add", "fpga_build_spec.yaml")
+    _git("commit", "-m", "Unauthorized build spec seed change in PR")
+    sha_spec_edit = _git("rev-parse", "HEAD")
+
+    _git("checkout", "-B", "base_main", sha_base)
     art_root = tmp_path / ".ci_artifacts"
 
-    # HALF 1 (Row A + Row G): No artifacts for sha_base or sha_unrelated (while examples/* exist in repo)
+    # CASE D (Half 1): Bundled examples/* exist in repo while PR evidence is missing -> INCOMPLETE, never falls back!
     out_missing_enf = tmp_path / "out_missing_enforce"
     p_enf = subprocess.run(
         [
             sys.executable, str(CI_SCRIPT), "--mode", "pr",
             "--repo-root", str(repo), "--artifacts-root", str(art_root),
             "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
             "--base-sha", sha_base, "--head-sha", sha_unrelated,
             "--out", str(out_missing_enf), "--enforce",
         ],
@@ -296,6 +336,7 @@ def test_matrix_a_e_f_g_end_to_end_local_ci_git_harness(tmp_path):
             sys.executable, str(CI_SCRIPT), "--mode", "pr",
             "--repo-root", str(repo), "--artifacts-root", str(art_root),
             "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
             "--base-sha", sha_base, "--head-sha", sha_unrelated,
             "--out", str(out_missing_adv),
         ],
@@ -306,25 +347,40 @@ def test_matrix_a_e_f_g_end_to_end_local_ci_git_harness(tmp_path):
     assert rev_adv["decision"]["verdict"] == "INCOMPLETE"
     assert "ADVISORY CI MODE" in (out_missing_adv / "summary.md").read_text(encoding="utf-8")
 
-    # HALF 2 (Rows E & F): Produce genuine ECP5 builds from exact git commits via detached worktrees
-    for sha in (sha_base, sha_pass, sha_fail):
+    # Produce genuine ECP5 builds from exact git commits via detached worktrees (base, pass, fail, spec_edit)
+    for sha in (sha_base, sha_pass, sha_fail, sha_spec_edit):
         p_prod = subprocess.run(
             [
                 sys.executable, str(CI_SCRIPT), "--mode", "produce",
                 "--repo-root", str(repo), "--artifacts-root", str(art_root),
-                "--git-ref", sha, "--build-spec", str(spec_path), "--no-bitstream",
+                "--git-ref", sha, "--build-spec", "fpga_build_spec.yaml", "--no-bitstream",
             ],
             capture_output=True, text=True,
         )
         assert p_prod.returncode == 0, p_prod.stderr + p_prod.stdout
 
-    # Row E: Genuine matched PASS PR review -> exit 0
+    # Also build broken commit (producer fails cleanly with producer_status.json ok=False)
+    p_broken_prod = subprocess.run(
+        [
+            sys.executable, str(CI_SCRIPT), "--mode", "produce",
+            "--repo-root", str(repo), "--artifacts-root", str(art_root),
+            "--git-ref", sha_broken, "--build-spec", "fpga_build_spec.yaml", "--no-bitstream",
+        ],
+        capture_output=True, text=True,
+    )
+    assert p_broken_prod.returncode == 2
+    broken_dir = art_root / "streaming_daq_ecp5" / sha_broken
+    assert not (broken_dir / "nextpnr_report.json").exists()
+    assert json.loads((broken_dir / "producer_status.json").read_text(encoding="utf-8"))["ok"] is False
+
+    # CASE A: Two genuine matching fresh builds with same approved build spec -> PASS, exit 0
     out_pass = tmp_path / "out_pr_pass"
     p_pr_pass = subprocess.run(
         [
             sys.executable, str(CI_SCRIPT), "--mode", "pr",
             "--repo-root", str(repo), "--artifacts-root", str(art_root),
             "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
             "--base-sha", sha_base, "--head-sha", sha_pass,
             "--out", str(out_pass), "--enforce",
         ],
@@ -334,14 +390,39 @@ def test_matrix_a_e_f_g_end_to_end_local_ci_git_harness(tmp_path):
     rev_pass = json.loads((out_pass / "review.json").read_text(encoding="utf-8"))
     assert rev_pass["decision"]["verdict"] == "PASS"
     assert rev_pass["decision"]["revision_verified"] is True
+    fresh_pass_rpt = json.loads((art_root / "streaming_daq_ecp5" / sha_pass / "nextpnr_report.json").read_text(encoding="utf-8"))
+    ebr_pass = next(r for r in rev_pass["resources"] if r["resource_id"] == "DP16KD")
+    assert ebr_pass["candidate_used"] == fresh_pass_rpt["utilization"]["DP16KD"]["used"]
 
-    # Row F: Genuine matched reserve violation PR review -> exit 2
+    # CASE B: Candidate producer failed (no usable report) -> advisory publishes INCOMPLETE identifying candidate & commit
+    out_broken_adv = tmp_path / "out_pr_broken_adv"
+    p_broken_pr = subprocess.run(
+        [
+            sys.executable, str(CI_SCRIPT), "--mode", "pr",
+            "--repo-root", str(repo), "--artifacts-root", str(art_root),
+            "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
+            "--base-sha", sha_base, "--head-sha", sha_broken,
+            "--head-producer-outcome", "failure",
+            "--out", str(out_broken_adv),
+        ],
+        capture_output=True, text=True,
+    )
+    assert p_broken_pr.returncode == 0
+    rev_broken = json.loads((out_broken_adv / "review.json").read_text(encoding="utf-8"))
+    assert rev_broken["decision"]["verdict"] == "INCOMPLETE"
+    assert any(c["id"] == "build_readiness:candidate" and c["status"] == "INCOMPLETE" for c in rev_broken["checks"])
+    assert any(a["code"] == "PRODUCER_STATUS_WARNING" and "candidate" in a["message"].lower() for a in rev_broken["advisories"])
+    assert sha_broken in (out_broken_adv / "summary.md").read_text(encoding="utf-8")
+
+    # CASE C: Genuine oversized fresh FIFO build fails reserve policy -> FAIL exit 2 + native DP16KD verified
     out_fail = tmp_path / "out_pr_fail"
     p_pr_fail = subprocess.run(
         [
             sys.executable, str(CI_SCRIPT), "--mode", "pr",
             "--repo-root", str(repo), "--artifacts-root", str(art_root),
             "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
             "--base-sha", sha_base, "--head-sha", sha_fail,
             "--out", str(out_fail), "--enforce",
         ],
@@ -352,6 +433,53 @@ def test_matrix_a_e_f_g_end_to_end_local_ci_git_harness(tmp_path):
     assert rev_fail["decision"]["verdict"] == "FAIL"
     assert rev_fail["decision"]["revision_verified"] is True
     assert any(c["code"] == "PROJECT_RESERVE_VIOLATION" for c in rev_fail["checks"])
+    fresh_fail_rpt = json.loads((art_root / "streaming_daq_ecp5" / sha_fail / "nextpnr_report.json").read_text(encoding="utf-8"))
+    ebr_fail = next(r for r in rev_fail["resources"] if r["resource_id"] == "DP16KD")
+    assert fresh_fail_rpt["utilization"]["DP16KD"]["used"] == 16
+    assert ebr_fail["candidate_used"] == 16
+    assert ebr_fail["remaining"] == 40
+
+    # Policy edit in PR triggers POLICY_MODIFIED_IN_PR banner (reusing matched sha_pass artifacts at sha_policy_edit? check _check_policy_modified directly)
+    shutil.copytree(art_root / "streaming_daq_ecp5" / sha_pass, art_root / "streaming_daq_ecp5" / sha_policy_edit)
+    pe_meta_p = art_root / "streaming_daq_ecp5" / sha_policy_edit / "build_meta.json"
+    pe_meta = json.loads(pe_meta_p.read_text(encoding="utf-8"))
+    pe_meta["git_commit_sha"] = sha_policy_edit
+    pe_meta_p.write_text(json.dumps(pe_meta), encoding="utf-8")
+    out_pol = tmp_path / "out_pr_pol"
+    p_pol = subprocess.run(
+        [
+            sys.executable, str(CI_SCRIPT), "--mode", "pr",
+            "--repo-root", str(repo), "--artifacts-root", str(art_root),
+            "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
+            "--base-sha", sha_base, "--head-sha", sha_policy_edit,
+            "--out", str(out_pol),
+        ],
+        capture_output=True, text=True,
+    )
+    assert p_pol.returncode == 0
+    rev_pol = json.loads((out_pol / "review.json").read_text(encoding="utf-8"))
+    assert any(a["code"] == "POLICY_MODIFIED_IN_PR" for a in rev_pol["advisories"])
+    assert "POLICY CHANGED IN PR" in (out_pol / "summary.md").read_text(encoding="utf-8")
+
+    # Unauthorized build-spec change in PR -> INCOMPLETE (candidate digest mismatch against base trusted build spec)
+    out_spec_bad = tmp_path / "out_pr_spec_bad"
+    p_spec_bad = subprocess.run(
+        [
+            sys.executable, str(CI_SCRIPT), "--mode", "pr",
+            "--repo-root", str(repo), "--artifacts-root", str(art_root),
+            "--config", str(repo / "daq_project.yaml"),
+            "--build-spec", "fpga_build_spec.yaml",
+            "--base-sha", sha_base, "--head-sha", sha_spec_edit,
+            "--out", str(out_spec_bad), "--enforce",
+        ],
+        capture_output=True, text=True,
+    )
+    assert p_spec_bad.returncode == 3
+    rev_spec_bad = json.loads((out_spec_bad / "review.json").read_text(encoding="utf-8"))
+    assert rev_spec_bad["decision"]["verdict"] == "INCOMPLETE"
+    assert rev_spec_bad["decision"]["revision_verified"] is False
+    assert any(c["code"] == "MISMATCHED_CANDIDATE_BUILD_SPEC_SHA256" for c in rev_spec_bad["checks"])
 
 
 def test_matrix_h_windows_launchers_from_external_dir_with_spaces_and_bad_override(tmp_path):
@@ -404,21 +532,41 @@ def test_matrix_h_windows_launchers_from_external_dir_with_spaces_and_bad_overri
         assert cmd_proc.returncode == expected_rc, f"CMD {label}: {cmd_proc.stdout}\n{cmd_proc.stderr}"
 
 
+@pytest.mark.parametrize("case", ["success", "failure", "skipped", "bad_status", "missing_spec"])
+def test_pr_valid_artifacts_require_trustworthy_ci_evidence(tmp_path, case):
+    target = "streaming_daq_ecp5"
+    root = tmp_path / "art"
+    for src, sha in ((DAQ_BASE, SHA_BASE), (DAQ_PASS, SHA_CAND)):
+        _copy_with_sha(src, root / target / sha, sha, target_id=target, build_spec_sha256=SPEC_SHA_A)
+    if case == "bad_status":
+        (root / target / SHA_CAND / "producer_status.json").write_text("{", encoding="utf-8")
+    args = [
+        sys.executable, str(CI_SCRIPT), "--mode", "pr", "--repo-root", str(REPO_ROOT),
+        "--artifacts-root", str(root), "--target-id", target, "--config", str(DAQ_CFG_PATH),
+        "--base-sha", SHA_BASE, "--head-sha", SHA_CAND, "--out", str(tmp_path / "out"),
+        "--head-producer-outcome", case if case in ("failure", "skipped") else "success", "--enforce",
+    ]
+    if case != "missing_spec":
+        args.extend(["--expected-build-spec-sha256", SPEC_SHA_A])
+    result = subprocess.run(args, capture_output=True, text=True)
+    assert result.returncode == (0 if case == "success" else 3), result.stderr
+    decision = json.loads((tmp_path / "out" / "review.json").read_text(encoding="utf-8"))["decision"]
+    assert decision["verdict"] == ("PASS" if case == "success" else "INCOMPLETE")
+    assert decision["revision_verified"] is (case == "success")
+
+
 def test_ci_target_binding_policy_edit_producer_failure_and_docker_packaging(tmp_path):
     """Verify target_id mismatch, POLICY_MODIFIED_IN_PR, producer failure diagnostics, and Render packaging."""
     cfg = load_project_config(DAQ_CFG_PATH)
-    base = _copy_with_sha(DAQ_BASE, tmp_path / "b_tid", SHA_BASE)
-    cand = _copy_with_sha(DAQ_PASS, tmp_path / "c_tid", SHA_CAND)
-
-    m = json.loads((cand / "build_meta.json").read_text(encoding="utf-8"))
-    m["target_id"] = "other_board_target"
-    (cand / "build_meta.json").write_text(json.dumps(m), encoding="utf-8")
+    base = _copy_with_sha(DAQ_BASE, tmp_path / "b_tid", SHA_BASE, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A)
+    cand = _copy_with_sha(DAQ_PASS, tmp_path / "c_tid", SHA_CAND, target_id="other_board_target", build_spec_sha256=SPEC_SHA_A)
 
     r_tid = compare_builds(
         base, cand, cfg,
         expected_base_git_sha=SHA_BASE,
         expected_candidate_git_sha=SHA_CAND,
         expected_target_id="streaming_daq_ecp5",
+        expected_build_spec_sha256=SPEC_SHA_A,
         policy_sha256="0" * 64,
         policy_modified_in_pr=True,
     )
@@ -435,7 +583,10 @@ def test_ci_target_binding_policy_edit_producer_failure_and_docker_packaging(tmp
     (cand_missing_dir / "producer_status.json").write_text(
         json.dumps({"ok": False, "commit_sha": SHA_CAND, "reason": "Target RTL missing at commit"}), encoding="utf-8"
     )
-    shutil.copytree(_copy_with_sha(DAQ_BASE, tmp_path / "tmp_b", SHA_BASE), art_root / "streaming_daq_ecp5" / SHA_BASE)
+    shutil.copytree(
+        _copy_with_sha(DAQ_BASE, tmp_path / "tmp_b", SHA_BASE, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A),
+        art_root / "streaming_daq_ecp5" / SHA_BASE,
+    )
     p_fail_prod = subprocess.run(
         [
             sys.executable, str(CI_SCRIPT), "--mode", "pr",
@@ -443,6 +594,7 @@ def test_ci_target_binding_policy_edit_producer_failure_and_docker_packaging(tmp
             "--artifacts-root", str(art_root),
             "--target-id", "streaming_daq_ecp5",
             "--config", str(DAQ_CFG_PATH),
+            "--expected-build-spec-sha256", SPEC_SHA_A,
             "--base-sha", SHA_BASE, "--head-sha", SHA_CAND,
             "--head-producer-outcome", "failure",
             "--out", str(out_pr),
@@ -463,6 +615,175 @@ def test_ci_target_binding_policy_edit_producer_failure_and_docker_packaging(tmp
     assert "fifo16_to_oversized_reserve_fail/review.json" in dockerfile_txt
     assert "examples/**/builds" in dockerignore_txt
     assert ".ci_fpga_artifacts" in dockerignore_txt
+
+
+def test_audit_false_pass_missing_target_and_build_spec_rejected(tmp_path):
+    """Reproduce the exact two false-pass cases reported in audit and verify both return INCOMPLETE."""
+    cfg = load_project_config(DAQ_CFG_PATH)
+
+    # Case 1: Valid git_commit_sha & git_dirty_inputs=false, expected_target_id supplied, missing target_id & build_spec_sha256
+    base_no_tid = _copy_with_sha(DAQ_BASE, tmp_path / "b1", SHA_BASE)
+    cand_no_tid = _copy_with_sha(DAQ_PASS, tmp_path / "c1", SHA_CAND)
+    r1 = compare_builds(
+        base_no_tid, cand_no_tid, cfg,
+        expected_base_git_sha=SHA_BASE,
+        expected_candidate_git_sha=SHA_CAND,
+        expected_target_id="streaming_daq_ecp5",
+    )
+    assert r1["decision"]["verdict"] == "INCOMPLETE"
+    assert r1["decision"]["exit_code"] == 3
+    assert r1["decision"]["revision_verified"] is False
+    codes1 = {c["code"] for c in r1["checks"]}
+    assert {"MISSING_BASE_TARGET_ID", "MISSING_CANDIDATE_TARGET_ID", "MISSING_BASE_BUILD_SPEC_SHA256", "MISSING_CANDIDATE_BUILD_SPEC_SHA256"} <= codes1
+
+    # Case 2: Valid git_commit_sha, git_dirty_inputs=false, matching target_id, but different build_spec_sha256 values
+    base_diff = _copy_with_sha(DAQ_BASE, tmp_path / "b2", SHA_BASE, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A)
+    cand_diff = _copy_with_sha(DAQ_PASS, tmp_path / "c2", SHA_CAND, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_B)
+    r2 = compare_builds(
+        base_diff, cand_diff, cfg,
+        expected_base_git_sha=SHA_BASE,
+        expected_candidate_git_sha=SHA_CAND,
+        expected_target_id="streaming_daq_ecp5",
+    )
+    assert r2["decision"]["verdict"] == "INCOMPLETE"
+    assert r2["decision"]["exit_code"] == 3
+    assert r2["decision"]["revision_verified"] is False
+    assert any(c["code"] == "MISMATCHED_BUILD_SPEC_SHA256_ACROSS_REVISIONS" for c in r2["checks"])
+
+
+@pytest.mark.parametrize("side", ["base", "candidate"])
+def test_per_side_target_and_build_spec_digest_validation(tmp_path, side):
+    """Test missing, malformed, and wrong target_id / build_spec_sha256 separately on base and candidate."""
+    cfg = load_project_config(DAQ_CFG_PATH)
+    base = _copy_with_sha(DAQ_BASE, tmp_path / "b", SHA_BASE, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A)
+    cand = _copy_with_sha(DAQ_PASS, tmp_path / "c", SHA_CAND, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A)
+    target_manifest = (base if side == "base" else cand) / "build_meta.json"
+    orig_meta = json.loads(target_manifest.read_text(encoding="utf-8"))
+    side_u = side.upper()
+
+    # Baseline clean match passes
+    ok_res = compare_builds(
+        base, cand, cfg,
+        expected_base_git_sha=SHA_BASE,
+        expected_candidate_git_sha=SHA_CAND,
+        expected_target_id="streaming_daq_ecp5",
+        expected_build_spec_sha256=SPEC_SHA_A,
+    )
+    assert ok_res["decision"]["verdict"] == "PASS"
+    assert ok_res["decision"]["revision_verified"] is True
+
+    bad_cases = [
+        ({**orig_meta, "target_id": None}, f"MISSING_{side_u}_TARGET_ID"),
+        ({**orig_meta, "target_id": ""}, f"MISSING_{side_u}_TARGET_ID"),
+        ({**orig_meta, "target_id": "   "}, f"MISSING_{side_u}_TARGET_ID"),
+        ({**orig_meta, "target_id": "wrong_target"}, f"MISMATCHED_{side_u}_TARGET_ID"),
+        ({**orig_meta, "build_spec_sha256": None}, f"MISSING_{side_u}_BUILD_SPEC_SHA256"),
+        ({**orig_meta, "build_spec_sha256": ""}, f"MISSING_{side_u}_BUILD_SPEC_SHA256"),
+        ({**orig_meta, "build_spec_sha256": "deadbeef"}, f"MALFORMED_{side_u}_BUILD_SPEC_SHA256"),
+        ({**orig_meta, "build_spec_sha256": "z" * 64}, f"MALFORMED_{side_u}_BUILD_SPEC_SHA256"),
+        ({**orig_meta, "build_spec_sha256": 12345}, f"MALFORMED_{side_u}_BUILD_SPEC_SHA256"),
+        ({**orig_meta, "build_spec_sha256": SPEC_SHA_B}, f"MISMATCHED_{side_u}_BUILD_SPEC_SHA256"),
+    ]
+    for mutated, expected_code in bad_cases:
+        target_manifest.write_text(json.dumps(mutated), encoding="utf-8")
+        res = compare_builds(
+            base, cand, cfg,
+            expected_base_git_sha=SHA_BASE,
+            expected_candidate_git_sha=SHA_CAND,
+            expected_target_id="streaming_daq_ecp5",
+            expected_build_spec_sha256=SPEC_SHA_A,
+        )
+        assert res["decision"]["verdict"] == "INCOMPLETE", expected_code
+        assert res["decision"]["exit_code"] == 3, expected_code
+        assert res["decision"]["revision_verified"] is False, expected_code
+        assert any(c["code"] == expected_code and c["status"] == "INCOMPLETE" for c in res["checks"]), (expected_code, res["checks"])
+
+    target_manifest.write_text(json.dumps(orig_meta), encoding="utf-8")
+    # Malformed expected digest supplied by caller
+    kw = {"expected_base_build_spec_sha256": "bad"} if side == "base" else {"expected_candidate_build_spec_sha256": "bad"}
+    bad_exp = compare_builds(
+        base, cand, cfg,
+        expected_base_git_sha=SHA_BASE,
+        expected_candidate_git_sha=SHA_CAND,
+        expected_target_id="streaming_daq_ecp5",
+        **kw,
+    )
+    assert bad_exp["decision"]["verdict"] == "INCOMPLETE"
+    assert bad_exp["decision"]["revision_verified"] is False
+    assert any(c["code"] == f"INVALID_EXPECTED_{side_u}_BUILD_SPEC_SHA256" for c in bad_exp["checks"])
+
+    # Swapped revisions with matching target_id & build_spec_sha256 still reject
+    swapped = compare_builds(
+        _copy_with_sha(DAQ_BASE, tmp_path / "sb", SHA_CAND, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A),
+        _copy_with_sha(DAQ_PASS, tmp_path / "sc", SHA_BASE, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A),
+        cfg,
+        expected_base_git_sha=SHA_BASE,
+        expected_candidate_git_sha=SHA_CAND,
+        expected_target_id="streaming_daq_ecp5",
+        expected_build_spec_sha256=SPEC_SHA_A,
+    )
+    assert swapped["decision"]["verdict"] == "INCOMPLETE"
+    assert swapped["decision"]["revision_verified"] is False
+    assert any("swapped" in c["message"].lower() for c in swapped["checks"])
+
+
+def test_approved_different_build_specs_and_archived_local_compat(tmp_path):
+    """Support explicitly approved distinct build specs (visibly noted) and keep local archived comparisons working."""
+    cfg = load_project_config(DAQ_CFG_PATH)
+    base = _copy_with_sha(DAQ_BASE, tmp_path / "ba", SHA_BASE, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_A)
+    cand = _copy_with_sha(DAQ_PASS, tmp_path / "cb", SHA_CAND, target_id="streaming_daq_ecp5", build_spec_sha256=SPEC_SHA_B)
+
+    res = compare_builds(
+        base, cand, cfg,
+        expected_base_git_sha=SHA_BASE,
+        expected_candidate_git_sha=SHA_CAND,
+        expected_target_id="streaming_daq_ecp5",
+        expected_base_build_spec_sha256=SPEC_SHA_A,
+        expected_candidate_build_spec_sha256=SPEC_SHA_B,
+    )
+    assert res["decision"]["verdict"] == "PASS"
+    assert res["decision"]["revision_verified"] is True
+    assert res["project"]["build_spec_changed"] is True
+    assert any(a["code"] == "BUILD_SPEC_CHANGED_EXPECTED" for a in res["advisories"])
+    bundle = write_review_bundle(res, tmp_path / "bundle_diff_spec")
+    md_text = bundle["markdown"].read_text(encoding="utf-8")
+    html_text = bundle["html"].read_text(encoding="utf-8")
+    assert "BUILD SPEC CHANGED" in md_text
+    assert SPEC_SHA_A[:12] in md_text and SPEC_SHA_B[:12] in md_text
+    assert SPEC_SHA_A[:12] in html_text and SPEC_SHA_B[:12] in html_text
+
+    # Archived local reports without target_id / build_spec_sha256 still work cleanly without expected_* params
+    local_pass = compare_builds(DAQ_BASE, DAQ_PASS, cfg)
+    assert local_pass["decision"]["verdict"] == "PASS"
+    assert local_pass["decision"]["exit_code"] == 0
+    local_fail = compare_builds(DAQ_BASE, DAQ_RESERVE_FAIL, cfg)
+    assert local_fail["decision"]["verdict"] == "FAIL"
+    assert local_fail["decision"]["exit_code"] == 2
+
+
+def test_workflow_yaml_security_and_pinned_oss_cad_suite():
+    """Verify .github/workflows/fpga-design-review.yml avoids inline ${{ }} in run scripts and passes validated env vars."""
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "fpga-design-review.yml").read_text(encoding="utf-8")
+    wf = yaml.safe_load(wf_text)
+    assert wf["env"]["OSS_CAD_SUITE_TAG"] == "2026-03-02"
+    assert wf["env"]["OSS_CAD_SUITE_ARCHIVE"] == "oss-cad-suite-linux-x64-20260302.tgz"
+
+    prod_job = wf["jobs"]["build-fpga-revisions"]
+    assert prod_job["permissions"] == {"contents": "read"}
+    pr_job = wf["jobs"]["fpga-pr-review"]
+
+    forbidden_inline = ("${{ inputs.", "${{ vars.", "${{ github.event.", "${{ steps.", "${{ needs.")
+    for jname, job in wf["jobs"].items():
+        for step in job.get("steps", []):
+            run_script = step.get("run")
+            if isinstance(run_script, str):
+                for pat in forbidden_inline:
+                    assert pat not in run_script, f"Unsafe inline expression {pat} in job={jname} step={step.get('name')}"
+
+    pr_run_joined = "\n".join(str(s.get("run", "")) for s in pr_job.get("steps", []))
+    assert "--build-spec" in pr_run_joined
+    assert "--expected-base-build-spec-sha256" in pr_run_joined
+    assert "--expected-candidate-build-spec-sha256" in pr_run_joined
 
 
 def test_launcher_rejects_failed_build_without_opening_stale_server(tmp_path):

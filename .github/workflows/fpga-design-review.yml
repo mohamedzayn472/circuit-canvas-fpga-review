@@ -40,6 +40,18 @@ on:
         description: "Project YAML/JSON requirements policy"
         required: false
         default: "examples/streaming_daq/daq_project.yaml"
+      build_spec:
+        description: "FPGA build specification YAML identifying target RTL, constraints, and part"
+        required: false
+        default: "examples/streaming_daq/fpga_build_spec.yaml"
+      expected_base_build_spec_sha256:
+        description: "Optional explicit 64-hex build-spec SHA-256 digest override for baseline"
+        required: false
+        default: ""
+      expected_candidate_build_spec_sha256:
+        description: "Optional explicit 64-hex build-spec SHA-256 digest override for candidate"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -77,22 +89,39 @@ jobs:
       - name: Resolve MERGE_BASE and PR_HEAD commits
         id: commits
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET_ID: ${{ inputs.target_id }}
+          VAR_TARGET_ID: ${{ vars.FPGA_TARGET_ID }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_BASE_SHA: ${{ inputs.base_sha }}
+          INPUT_HEAD_SHA: ${{ inputs.head_sha }}
+          INPUT_BUILD_SPEC: ${{ inputs.build_spec }}
+          VAR_BUILD_SPEC: ${{ vars.FPGA_CI_BUILD_SPEC }}
         run: |
-          TARGET_ID="${{ inputs.target_id || vars.FPGA_TARGET_ID || 'streaming_daq_ecp5' }}"
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            PR_BASE_TIP="${{ github.event.pull_request.base.sha }}"
-            PR_HEAD="${{ github.event.pull_request.head.sha }}"
+          set -euo pipefail
+          TARGET_ID="${INPUT_TARGET_ID:-${VAR_TARGET_ID:-streaming_daq_ecp5}}"
+          BUILD_SPEC="${INPUT_BUILD_SPEC:-${VAR_BUILD_SPEC:-examples/streaming_daq/fpga_build_spec.yaml}}"
+          [[ "$TARGET_ID" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid target_id: $TARGET_ID" >&2; exit 1; }
+          [[ "$BUILD_SPEC" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$BUILD_SPEC" != /* ]] && [[ "$BUILD_SPEC" != *".."* ]] || { echo "Invalid build_spec path: $BUILD_SPEC" >&2; exit 1; }
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            PR_BASE_TIP="$PR_BASE_SHA"
+            PR_HEAD="$PR_HEAD_SHA"
+            [[ "$PR_BASE_TIP" =~ ^[0-9a-fA-F]{40}$ ]] && [[ "$PR_HEAD" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "Invalid PR commit SHAs" >&2; exit 1; }
             BASE_SHA="$(git merge-base "$PR_BASE_TIP" "$PR_HEAD")"
             HEAD_SHA="$PR_HEAD"
           else
             PR_BASE_TIP=""
-            BASE_SHA="${{ inputs.base_sha }}"
-            HEAD_SHA="${{ inputs.head_sha }}"
+            BASE_SHA="$INPUT_BASE_SHA"
+            HEAD_SHA="$INPUT_HEAD_SHA"
+            [[ "$BASE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] && [[ "$HEAD_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "Invalid dispatch SHAs" >&2; exit 1; }
           fi
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
           echo "pr_base_tip=$PR_BASE_TIP" >> "$GITHUB_OUTPUT"
           echo "target_id=$TARGET_ID" >> "$GITHUB_OUTPUT"
+          echo "build_spec=$BUILD_SPEC" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -119,25 +148,33 @@ jobs:
         id: build_base
         continue-on-error: true
         shell: bash
+        env:
+          TARGET_ID: ${{ steps.commits.outputs.target_id }}
+          BASE_SHA: ${{ steps.commits.outputs.base_sha }}
+          BUILD_SPEC: ${{ steps.commits.outputs.build_spec }}
         run: |
           python rtl_gate_estimator/scripts/ci_fpga_review.py --mode produce \
             --repo-root . \
             --artifacts-root .ci_fpga_artifacts \
-            --target-id "${{ steps.commits.outputs.target_id }}" \
-            --git-ref "${{ steps.commits.outputs.base_sha }}" \
-            --build-spec "${{ vars.FPGA_CI_BUILD_SPEC || 'examples/streaming_daq/fpga_build_spec.yaml' }}"
+            --target-id "$TARGET_ID" \
+            --git-ref "$BASE_SHA" \
+            --build-spec "$BUILD_SPEC"
 
       - name: Build candidate PR_HEAD commit in clean worktree
         id: build_head
         continue-on-error: true
         shell: bash
+        env:
+          TARGET_ID: ${{ steps.commits.outputs.target_id }}
+          HEAD_SHA: ${{ steps.commits.outputs.head_sha }}
+          BUILD_SPEC: ${{ steps.commits.outputs.build_spec }}
         run: |
           python rtl_gate_estimator/scripts/ci_fpga_review.py --mode produce \
             --repo-root . \
             --artifacts-root .ci_fpga_artifacts \
-            --target-id "${{ steps.commits.outputs.target_id }}" \
-            --git-ref "${{ steps.commits.outputs.head_sha }}" \
-            --build-spec "${{ vars.FPGA_CI_BUILD_SPEC || 'examples/streaming_daq/fpga_build_spec.yaml' }}"
+            --target-id "$TARGET_ID" \
+            --git-ref "$HEAD_SHA" \
+            --build-spec "$BUILD_SPEC"
 
       - name: Upload baseline build artifact
         if: always()
@@ -168,6 +205,7 @@ jobs:
     env:
       ARTIFACTS_ROOT: .ci_fpga_artifacts
       CONFIG_FILE: ${{ inputs.project_config || 'examples/streaming_daq/daq_project.yaml' }}
+      BUILD_SPEC: ${{ inputs.build_spec || vars.FPGA_CI_BUILD_SPEC || 'examples/streaming_daq/fpga_build_spec.yaml' }}
       PRODUCER_RUN_ID: ${{ inputs.producer_run_id || vars.FPGA_PRODUCER_RUN_ID || '' }}
       OUT_DIR: fpga_review_bundle
 
@@ -180,19 +218,40 @@ jobs:
       - name: Bind commits and target ID from producer outputs or explicit PR inputs
         id: ctx
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          NEEDS_TARGET_ID: ${{ needs.build-fpga-revisions.outputs.target_id }}
+          NEEDS_BASE_SHA: ${{ needs.build-fpga-revisions.outputs.base_sha }}
+          NEEDS_HEAD_SHA: ${{ needs.build-fpga-revisions.outputs.head_sha }}
+          NEEDS_PR_BASE_TIP: ${{ needs.build-fpga-revisions.outputs.pr_base_tip }}
+          INPUT_TARGET_ID: ${{ inputs.target_id }}
+          VAR_TARGET_ID: ${{ vars.FPGA_TARGET_ID }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_BASE_SHA: ${{ inputs.base_sha }}
+          INPUT_HEAD_SHA: ${{ inputs.head_sha }}
         run: |
-          TARGET_ID="${{ needs.build-fpga-revisions.outputs.target_id || inputs.target_id || vars.FPGA_TARGET_ID || 'streaming_daq_ecp5' }}"
-          BASE_SHA="${{ needs.build-fpga-revisions.outputs.base_sha }}"
-          HEAD_SHA="${{ needs.build-fpga-revisions.outputs.head_sha }}"
-          PR_BASE_TIP="${{ needs.build-fpga-revisions.outputs.pr_base_tip }}"
+          set -euo pipefail
+          TARGET_ID="${NEEDS_TARGET_ID:-${INPUT_TARGET_ID:-${VAR_TARGET_ID:-streaming_daq_ecp5}}}"
+          [[ "$TARGET_ID" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid target_id: $TARGET_ID" >&2; exit 1; }
+          [[ "$CONFIG_FILE" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$CONFIG_FILE" != /* ]] && [[ "$CONFIG_FILE" != *".."* ]] || { echo "Invalid config path: $CONFIG_FILE" >&2; exit 1; }
+          [[ "$BUILD_SPEC" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$BUILD_SPEC" != /* ]] && [[ "$BUILD_SPEC" != *".."* ]] || { echo "Invalid build_spec path: $BUILD_SPEC" >&2; exit 1; }
+          if [ -n "$PRODUCER_RUN_ID" ]; then
+            [[ "$PRODUCER_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid producer_run_id: $PRODUCER_RUN_ID" >&2; exit 1; }
+          fi
+          BASE_SHA="$NEEDS_BASE_SHA"
+          HEAD_SHA="$NEEDS_HEAD_SHA"
+          PR_BASE_TIP="$NEEDS_PR_BASE_TIP"
           if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              PR_BASE_TIP="${{ github.event.pull_request.base.sha }}"
-              HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              PR_BASE_TIP="$PR_BASE_SHA"
+              HEAD_SHA="$PR_HEAD_SHA"
+              [[ "$PR_BASE_TIP" =~ ^[0-9a-fA-F]{40}$ ]] && [[ "$HEAD_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "Invalid PR SHAs" >&2; exit 1; }
               BASE_SHA="$(git merge-base "$PR_BASE_TIP" "$HEAD_SHA")"
             else
-              BASE_SHA="${{ inputs.base_sha }}"
-              HEAD_SHA="${{ inputs.head_sha }}"
+              BASE_SHA="$INPUT_BASE_SHA"
+              HEAD_SHA="$INPUT_HEAD_SHA"
+              [[ "$BASE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] && [[ "$HEAD_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "Invalid dispatch SHAs" >&2; exit 1; }
             fi
           fi
           echo "target_id=$TARGET_ID" >> "$GITHUB_OUTPUT"
@@ -248,35 +307,59 @@ jobs:
 
       - name: Compare revision-matched FPGA artifacts (strict SHA & policy check)
         shell: bash
+        env:
+          FPGA_REVIEW_ENFORCE_VAL: ${{ vars.FPGA_REVIEW_ENFORCE }}
+          TARGET_ID: ${{ steps.ctx.outputs.target_id }}
+          BASE_SHA: ${{ steps.ctx.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.ctx.outputs.head_sha }}
+          PR_BASE_TIP: ${{ steps.ctx.outputs.pr_base_tip }}
+          BASE_OUTCOME: ${{ needs.build-fpga-revisions.outputs.base_outcome }}
+          HEAD_OUTCOME: ${{ needs.build-fpga-revisions.outputs.head_outcome }}
+          EXPECTED_BASE_SPEC_SHA256: ${{ inputs.expected_base_build_spec_sha256 }}
+          EXPECTED_CAND_SPEC_SHA256: ${{ inputs.expected_candidate_build_spec_sha256 }}
         run: |
+          set -euo pipefail
+          if [ -n "$EXPECTED_BASE_SPEC_SHA256" ]; then
+            [[ "$EXPECTED_BASE_SPEC_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "Invalid expected_base_build_spec_sha256" >&2; exit 1; }
+          fi
+          if [ -n "$EXPECTED_CAND_SPEC_SHA256" ]; then
+            [[ "$EXPECTED_CAND_SPEC_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "Invalid expected_candidate_build_spec_sha256" >&2; exit 1; }
+          fi
           ENFORCE_FLAG=""
-          if [ "${{ vars.FPGA_REVIEW_ENFORCE }}" = "true" ]; then
+          if [ "$FPGA_REVIEW_ENFORCE_VAL" = "true" ]; then
             ENFORCE_FLAG="--enforce"
           fi
           python rtl_gate_estimator/scripts/ci_fpga_review.py \
             --mode pr \
             --repo-root . \
             --artifacts-root "$ARTIFACTS_ROOT" \
-            --target-id "${{ steps.ctx.outputs.target_id }}" \
+            --target-id "$TARGET_ID" \
             --config "$CONFIG_FILE" \
-            --base-sha "${{ steps.ctx.outputs.base_sha }}" \
-            --head-sha "${{ steps.ctx.outputs.head_sha }}" \
-            --pr-base-tip-sha "${{ steps.ctx.outputs.pr_base_tip }}" \
-            --producer-run-id "${{ env.PRODUCER_RUN_ID }}" \
-            --base-producer-outcome "${{ needs.build-fpga-revisions.outputs.base_outcome }}" \
-            --head-producer-outcome "${{ needs.build-fpga-revisions.outputs.head_outcome }}" \
+            --build-spec "$BUILD_SPEC" \
+            --expected-base-build-spec-sha256 "$EXPECTED_BASE_SPEC_SHA256" \
+            --expected-candidate-build-spec-sha256 "$EXPECTED_CAND_SPEC_SHA256" \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA" \
+            --pr-base-tip-sha "$PR_BASE_TIP" \
+            --producer-run-id "$PRODUCER_RUN_ID" \
+            --base-producer-outcome "$BASE_OUTCOME" \
+            --head-producer-outcome "$HEAD_OUTCOME" \
             --out "$OUT_DIR" \
             $ENFORCE_FLAG
 
       - name: Publish review summary to GitHub Step Summary
         if: always()
         shell: bash
+        env:
+          TARGET_ID: ${{ steps.ctx.outputs.target_id }}
+          BASE_SHA: ${{ steps.ctx.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.ctx.outputs.head_sha }}
         run: |
           if [ -f "$OUT_DIR/summary.md" ]; then
             cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "## FPGA Design Review Failed Before Summary Output" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target: \`${{ steps.ctx.outputs.target_id }}\` | Base: \`${{ steps.ctx.outputs.base_sha }}\` | Head: \`${{ steps.ctx.outputs.head_sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target: \`$TARGET_ID\` | Base: \`$BASE_SHA\` | Head: \`$HEAD_SHA\`" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload sanitized PR review bundle

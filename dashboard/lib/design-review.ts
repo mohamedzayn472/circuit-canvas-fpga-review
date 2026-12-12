@@ -101,6 +101,8 @@ export type BuildSideSummary = {
     ecp5_flag?: string | null;
   };
   provenance?: {
+    target_id?: string | null;
+    build_spec_sha256?: string | null;
     revision?: string;
     git_commit_sha?: string | null;
     revision_label?: string;
@@ -127,6 +129,10 @@ export type DesignReviewDocument = {
   generated_at_utc: string;
   project: {
     name: string;
+    target_id?: string | null;
+    expected_base_build_spec_sha256?: string | null;
+    expected_candidate_build_spec_sha256?: string | null;
+    build_spec_changed?: boolean;
     config_file: string;
     config_version: string;
     target_part: string;
@@ -282,8 +288,8 @@ export function renderReviewMarkdownClient(review: DesignReviewDocument): string
     `**Largest relevant change:** ${review.decision.largest_relevant_change}`,
     ``,
     `## Revisions Compared`,
-    `- Base commit SHA: \`${base.provenance?.git_commit_sha ?? "unrecorded / unverified"}\` | label: \`${base.provenance?.revision_label ?? base.provenance?.revision ?? "unrecorded"}\` (${base.stage_label ?? "Unavailable"})`,
-    `- Candidate commit SHA: \`${cand.provenance?.git_commit_sha ?? "unrecorded / unverified"}\` | label: \`${cand.provenance?.revision_label ?? cand.provenance?.revision ?? "unrecorded"}\` (${cand.stage_label ?? "Unavailable"})`,
+    `- Base commit SHA: \`${base.provenance?.git_commit_sha ?? "unrecorded / unverified"}\` | target: \`${base.provenance?.target_id ?? "unrecorded"}\` | spec: \`${base.provenance?.build_spec_sha256 ? base.provenance.build_spec_sha256.slice(0, 12) : "unrecorded"}\` | label: \`${base.provenance?.revision_label ?? base.provenance?.revision ?? "unrecorded"}\` (${base.stage_label ?? "Unavailable"})`,
+    `- Candidate commit SHA: \`${cand.provenance?.git_commit_sha ?? "unrecorded / unverified"}\` | target: \`${cand.provenance?.target_id ?? "unrecorded"}\` | spec: \`${cand.provenance?.build_spec_sha256 ? cand.provenance.build_spec_sha256.slice(0, 12) : "unrecorded"}\` | label: \`${cand.provenance?.revision_label ?? cand.provenance?.revision ?? "unrecorded"}\` (${cand.stage_label ?? "Unavailable"})`,
     ``,
     `## Requirement Checks`,
     ...review.checks.map((c) => `- **[${c.status}]** \`${c.id}\` (${c.category}): ${c.message}`),

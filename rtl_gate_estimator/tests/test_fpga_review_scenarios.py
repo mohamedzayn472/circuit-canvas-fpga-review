@@ -297,6 +297,8 @@ def test_12_iverilog_daq_simulation(tmp_path):
         work_dir=tmp_path,
         vvp_filename="tb_sim.vvp",
     )
+    assert res["compile_rc"] == 0, f"iverilog compile failed: {res['stderr']}\n{res['stdout']}"
+    assert res["run_rc"] == 0, f"vvp simulation failed: {res['stderr']}\n{res['stdout']}"
     assert res["ok"], f"iverilog/vvp failed ({res['stage']}): {res['stderr']}\n{res['stdout']}"
     assert "SIM_A_DEPTH16_FREEZE: accepted=245 emitted=244 overflow=11 stalls=143 occ=1 seq_err=0" in res["stdout"]
     assert "SIM_B_DEPTH512_FREEZE: accepted=256 emitted=255 overflow=0 stalls=143 occ=1 seq_err=0" in res["stdout"]
