@@ -1,4 +1,5 @@
 // Top-level streaming data-acquisition subsystem for ECP5 synthesis & PnR
+// Hosted equivalence control: default FIFO depth remains 16 entries.
 module streaming_daq_top #(
     parameter integer DATA_WIDTH = 16,
     parameter integer ADDR_WIDTH = 4,
