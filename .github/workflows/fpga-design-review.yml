@@ -7,6 +7,7 @@ on:
       - "rtl/**"
       - "constraints/**"
       - "rtl_gate_estimator/fpga_review/**"
+      - "rtl_gate_estimator/tests/test_release_blocker_acceptance.py"
       - "rtl_gate_estimator/scripts/rtl_review.py"
       - "rtl_gate_estimator/scripts/ci_fpga_review.py"
       - ".github/workflows/fpga-design-review.yml"
@@ -196,6 +197,13 @@ jobs:
           path: .ci_fpga_artifacts/${{ steps.commits.outputs.target_id }}/${{ steps.commits.outputs.head_sha }}
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Exercise detached Git revisions with real ECP5 builds
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 8
+        run: |
+          python -m pip install --no-cache-dir pytest
+          python -m pytest -q rtl_gate_estimator/tests/test_release_blocker_acceptance.py::test_matrix_a_e_f_g_end_to_end_local_ci_git_harness
 
   # Job 2: Compare retrieved revision-matched artifacts (never falls back to examples/)
   fpga-pr-review:

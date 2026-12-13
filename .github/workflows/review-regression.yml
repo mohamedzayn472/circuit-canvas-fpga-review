@@ -51,6 +51,25 @@ jobs:
       - run: npm test
       - run: node node_modules/typescript/bin/tsc --noEmit --incremental false
 
+  windows-launchers:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install pytest pyyaml
+      - name: Test PowerShell and CMD fallback and failed dashboard startup
+        run: >-
+          python -m pytest -q rtl_gate_estimator/tests/test_release_blocker_acceptance.py
+          -k "matrix_h_windows or launcher_rejects"
+
   public-demo:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -64,7 +83,7 @@ jobs:
       - name: Build and verify the public image without publishing
         run: |
           docker build -t fpga-review:test .
-          docker run -d --name demo -p 127.0.0.1:3300:3000 fpga-review:test
+          docker run -d --name demo -e RENDER_GIT_COMMIT="$GITHUB_SHA" -p 127.0.0.1:3300:3000 fpga-review:test
           trap 'docker logs demo; docker stats --no-stream demo; docker stop demo' EXIT
           curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3300/api/health
-          node scripts/demo-smoke.mjs
+          node scripts/demo-smoke.mjs --local "$GITHUB_SHA"
