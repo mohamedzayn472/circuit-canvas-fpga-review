@@ -428,7 +428,9 @@ export default function DesignReviewWorkbench() {
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       <StatusBadge status={activeReview.decision.verdict} />
                       <span className="rtl-badge rtl-badge-muted">
-                        {activeReview.decision.is_demo_example
+                        {activeSourceLabel.startsWith("Imported:")
+                          ? "Imported report · provenance not independently checked"
+                          : activeReview.decision.is_demo_example
                           ? "Bundled Example Demo"
                           : activeReview.decision.review_mode === "revision_verified"
                           ? activeReview.decision.revision_verified
@@ -436,8 +438,7 @@ export default function DesignReviewWorkbench() {
                             : "Revision Check Incomplete"
                           : "Local Comparison (Unverified Commit)"}
                       </span>
-                      {activeReview.decision.execution_mode === "report_only_advisory" &&
-                        activeReview.decision.verdict !== "PASS" && (
+                      {activeReview.decision.execution_mode === "report_only_advisory" && (
                           <span className="rtl-badge rtl-badge-warn">Advisory Report-Only</span>
                         )}
                     </div>

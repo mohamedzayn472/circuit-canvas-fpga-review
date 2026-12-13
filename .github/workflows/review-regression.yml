@@ -66,5 +66,5 @@ jobs:
           docker build -t fpga-review:test .
           docker run -d --name demo -p 127.0.0.1:3300:3000 fpga-review:test
           trap 'docker logs demo; docker stats --no-stream demo; docker stop demo' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3300/api/health
+          curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:3300/api/health
           node scripts/demo-smoke.mjs
