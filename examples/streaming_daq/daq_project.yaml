@@ -15,7 +15,7 @@ comparability:
 
 clocks:
   clk_sys:
-    target_mhz: 100.0
+    target_mhz: 500.0
     required: true
 
 resource_budgets:
