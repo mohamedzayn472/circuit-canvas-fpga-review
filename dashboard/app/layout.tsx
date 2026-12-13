@@ -5,8 +5,8 @@ import WorkbenchShell from "@/components/workbench-shell";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
-  title: { template: "%s – AICHD Circuit Canvas", default: "AICHD Circuit Canvas — Explainable RTL Gate Estimation" },
-  description: "AICHD Circuit Canvas is an interactive workspace for explainable RTL gate estimation, structural evidence, and Verilog inference.",
+  title: { template: "%s – FPGA Build Review", default: "FPGA Build Review — Timing and Resource Comparison" },
+  description: "Compare routed ECP5 builds against clock targets and resource budgets. Inspect evidence and export a review report.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

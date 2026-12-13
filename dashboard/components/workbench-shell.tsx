@@ -27,7 +27,7 @@ export default function WorkbenchShell({ children }: { children: React.ReactNode
   return <div className="rtl-shell">
     <a className="rtl-skip" href="#rtl-main">Skip to content</a>
     <aside className="rtl-sidebar">
-      <Link className="rtl-brand" href="/"><CircuitBoard size={24} aria-hidden="true" /><span><strong>AICHD</strong><small>Circuit Canvas</small></span></Link>
+      <Link className="rtl-brand" href="/"><CircuitBoard size={24} aria-hidden="true" /><span><strong>FPGA</strong><small>Build Review</small></span></Link>
       <nav aria-label="Main navigation">
         {groups.map(group => <section key={group.label} aria-label={group.label}><p>{group.label}</p>
           {group.links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}><Icon size={15} aria-hidden="true" />{label}</Link>)}

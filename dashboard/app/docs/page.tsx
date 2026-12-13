@@ -206,7 +206,7 @@ export default function DocsPage() {
             The source-feature Random Forest estimate has its own SHAP explanation. FPGA runs report target-specific synthesis resources.
           </p>
           <div className="overflow-x-auto mb-4">
-            <svg viewBox="0 0 920 130" className="w-full min-w-[640px] h-auto" role="img" aria-label={`AICHD Circuit Canvas pipeline flow from Verilog upload to elaboration, target synthesis, ${manifest.model.num_features}-feature ML inference, and proof-gated optimization`}>
+            <svg viewBox="0 0 920 130" className="w-full min-w-[640px] h-auto" role="img" aria-label={`FPGA Build Review pipeline flow from Verilog upload to elaboration, target synthesis, ${manifest.model.num_features}-feature ML inference, and proof-gated optimization`}>
               <rect x="8" y="25" width="165" height="78" fill="#fbfaf5" stroke="#14233f" strokeWidth="1.5" />
               <text x="90" y="55" textAnchor="middle" fontSize="11" fontWeight="bold" fill="#14233f">1. Verilog / SV</text>
               <text x="90" y="75" textAnchor="middle" fontSize="9" fill="#526070">BOM-free + UTF-8</text>

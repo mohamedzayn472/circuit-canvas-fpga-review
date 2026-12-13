@@ -1,5 +1,5 @@
 "use client";
-/* Circuit Canvas shell: exposes all 9 verified routes across desktop topbar, Jump palette, and mobile dock. */
+/* FPGA Build Review shell: exposes all 9 verified routes across desktop topbar, Jump palette, and mobile dock. */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -70,11 +70,11 @@ export default function ObservatoryShell({ children }: { children: React.ReactNo
   return (
     <div className="cc-shell">
       <header className="cc-topbar">
-        <Link href="/" className="cc-brand" aria-label="AICHD Circuit Canvas home">
+        <Link href="/" className="cc-brand" aria-label="FPGA Build Review home">
           <CircuitMark />
           <span>
-            <b>AICHD</b>
-            <small>Circuit Canvas</small>
+            <b>FPGA</b>
+            <small>Build Review</small>
           </span>
         </Link>
         <nav className="cc-nav" aria-label="Primary navigation">
@@ -106,7 +106,7 @@ export default function ObservatoryShell({ children }: { children: React.ReactNo
             className="cc-command-trigger"
             onClick={() => setCommandOpen(true)}
             aria-label="Open 9-route quick navigation"
-            title="Jump to any of the 9 AICHD routes"
+            title="Jump to a workspace"
           >
             <span>Routes</span>
             <kbd>⌘K</kbd>
@@ -161,7 +161,7 @@ export default function ObservatoryShell({ children }: { children: React.ReactNo
                 Esc
               </button>
             </header>
-            <p>Jump to any AICHD Circuit Canvas workbench or empirical study surface.</p>
+            <p>Jump to any FPGA Build Review workbench or empirical study surface.</p>
             <div>
               {navigation.map((item) => (
                 <button

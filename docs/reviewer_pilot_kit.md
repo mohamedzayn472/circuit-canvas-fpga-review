@@ -3,7 +3,7 @@
 > **Status Note:** Zero human pilot sessions have been run yet. No timings, preferences, or reviewer outcomes have been simulated or backfilled. Record real timed trials strictly in `docs/reviewer_pilot_sheet.csv`.
 
 ## Objective
-Evaluate whether **AICHD Circuit Canvas (`rtl-review` + `/compare`)** reduces FPGA design-change review time by at least **50%** compared to manual inspection of raw `yosys.log`, `nextpnr.log`, `nextpnr_report.json`, and `.lpf` files across 5 real engineering revisions, without missing reserve or timing failures.
+Evaluate whether **FPGA Build Review (`rtl-review` + `/compare`)** reduces FPGA design-change review time by at least **50%** compared to manual inspection of raw `yosys.log`, `nextpnr.log`, `nextpnr_report.json`, and `.lpf` files across 5 real engineering revisions, without missing reserve or timing failures.
 
 ## Counterbalanced Study Design (Within-Subjects A/B)
 - **Participants:** Target 4–6 FPGA engineers reviewing two matched revision pairs each:

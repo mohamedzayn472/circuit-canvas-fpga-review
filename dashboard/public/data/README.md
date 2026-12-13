@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="dashboard/public/icon.svg" alt="Circuit Canvas mark" width="82" />
-  <h1>Circuit Canvas FPGA Review</h1>
+  <img src="dashboard/public/icon.svg" alt="FPGA Build Review mark" width="82" />
+  <h1>FPGA Build Review</h1>
   <p><strong>Review hardware changes with measurable evidence.</strong></p>
 </div>
 
-Circuit Canvas compares the native build reports for two revisions of an FPGA design. It shows how a change affects routed clock performance, device utilization, and the resources reserved for the rest of the project.
+FPGA Build Review compares the native build reports for two revisions of an FPGA design. It shows how a change affects routed clock performance, device utilization, and the resources reserved for the rest of the project.
 
 | Workflow | What you get |
 | --- | --- |
@@ -33,7 +33,11 @@ The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6B
 
 Documented CLI exit codes: `0` = `PASS` (or `--report-only`), `2` = policy/timing/reserve `FAIL`, `3` = `INCOMPLETE` / invalid / ambiguous / missing-provenance evidence. Local workstation mode runs filesystem directory comparisons, while the Render deployment (`AICHD_PUBLIC_DEMO=1`) exposes curated examples and `review.json` uploads. See [examples/streaming_daq/README.md](examples/streaming_daq/README.md) and [docs/ci_fpga_review.md](docs/ci_fpga_review.md).
 
-## Project Goals
+## RTL estimation reference
+
+The following sections cover the original ASIC estimation workflow. FPGA build reviews use the routed reports and project policy described above.
+
+### Estimator goals
 
 1. **Generate RTL datasets automatically** - Create synthetic but realistic RTL modules with varying complexity
 2. **Extract block-level RTL features** - Derive meaningful features from Verilog code for ML

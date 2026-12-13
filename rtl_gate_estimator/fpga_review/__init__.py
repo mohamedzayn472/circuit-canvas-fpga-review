@@ -1,4 +1,4 @@
-"""FPGA design-change review engine for AICHD Circuit Canvas."""
+"""FPGA design-change review engine for FPGA Build Review."""
 
 from .schema import (
     CONFIG_SCHEMA_VERSION,
