@@ -25,7 +25,7 @@ for case in ["approved_seed","wrong_device","missing_base","missing_candidate","
         verdict = result["decision"]["verdict"]
         print(case,rc,verdict,flush=True)
         if case == "wrong_device":
-        assert (rc, verdict) == (2,"FAIL")
-        assert any(c["code"]=="WRONG_DEVICE_TARGET" for c in result["checks"])
-        continue
-    assert (rc,verdict) == ((0,"PASS") if case=="approved_seed" else (3,"INCOMPLETE"))
+            assert (rc, verdict) == (2,"FAIL")
+            assert any(c["code"]=="WRONG_DEVICE_TARGET" for c in result["checks"])
+            continue
+        assert (rc,verdict) == ((0,"PASS") if case=="approved_seed" else (3,"INCOMPLETE"))
