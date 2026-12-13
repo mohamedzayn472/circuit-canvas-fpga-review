@@ -917,7 +917,12 @@ def compare_builds(
             "delta_display": fmax_delta["display"],
             "comparable": clk_comp,
             "status": clk_status,
-            "hold_check_scope": "nextpnr-ecp5 reports setup Fmax; zero hold violations flagged in nextpnr.log" if not cand.get("hold_violations") else cand["hold_violations"][0],
+            "hold_check_scope": (
+                cand["hold_violations"][0] if cand.get("hold_violations")
+                else "No hold violation message found in the completed nextpnr log. Setup Fmax does not establish hold closure."
+                if cand.get("nextpnr_log_completed")
+                else "Hold evidence unavailable because the candidate nextpnr log is missing or incomplete."
+            ),
             "note": clk_msg,
             "report_source": c_clk.get("report_section") or b_clk.get("report_section") or "absent",
         })

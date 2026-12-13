@@ -23,7 +23,7 @@ RUN python3 -m venv /opt/venv \
 # Install the dashboard dependencies with the lockfile before copying source.
 COPY dashboard/package.json dashboard/package-lock.json ./dashboard/
 WORKDIR /app/dashboard
-RUN npm ci
+RUN npm ci --include=dev --no-audit --no-fund
 
 # Copy only the dashboard, backend runtime, curated public review bundles, and README.
 WORKDIR /app

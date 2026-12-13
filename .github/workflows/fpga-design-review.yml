@@ -61,6 +61,7 @@ env:
   # Pinned open FPGA toolchain release for GitHub-hosted builds (Ubuntu x64)
   OSS_CAD_SUITE_TAG: "2026-03-02"
   OSS_CAD_SUITE_ARCHIVE: "oss-cad-suite-linux-x64-20260302.tgz"
+  OSS_CAD_SUITE_SHA256: "92ca8926e8a3a780079a12aa008cf5cbcae20f9bf805c9ad92cb32821f7c8f6d"
 
 jobs:
   # Job 1: Build both MERGE_BASE and PR_HEAD from clean detached checkouts on untrusted PR code
@@ -136,7 +137,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$HOME/oss-cad"
-          curl -sSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
+          curl -fsSL --retry 3 "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
+          echo "${OSS_CAD_SUITE_SHA256}  /tmp/oss-cad-suite.tgz" | sha256sum --check -
           tar -xzf /tmp/oss-cad-suite.tgz -C "$HOME/oss-cad"
           rm -f /tmp/oss-cad-suite.tgz
           echo "$HOME/oss-cad/oss-cad-suite/bin" >> "$GITHUB_PATH"
