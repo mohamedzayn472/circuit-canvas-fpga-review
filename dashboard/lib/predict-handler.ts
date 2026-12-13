@@ -1,3 +1,4 @@
+import { isPublicDemoMode } from "@/lib/design-review";
 import { createHash, randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
@@ -171,6 +172,13 @@ export type PredictDependencies = {
 };
 
 export async function handlePredictPost(req: Request, deps: PredictDependencies = {}): Promise<NextResponse> {
+  if (isPublicDemoMode()) {
+    return NextResponse.json<PredictApiErrorResponse>({
+      success: false,
+      error_code: "public_demo_disabled",
+      error: "RTL synthesis is disabled in the public demo. Use the local application or open /compare.",
+    }, { status: 403 });
+  }
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = await req.json();

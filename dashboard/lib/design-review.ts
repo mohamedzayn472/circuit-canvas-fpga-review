@@ -224,7 +224,7 @@ export function parseDesignReviewJson(raw: unknown): { ok: true; review: DesignR
   }
   const dec = rec.decision as Record<string, unknown> | undefined;
   const proj = rec.project as Record<string, unknown> | undefined;
-  if (!dec || typeof dec !== "object" || !["PASS", "FAIL", "INCOMPLETE"].includes(String(dec.verdict))) {
+  if (!dec || typeof dec !== "object" || typeof dec.verdict !== "string" || !["PASS", "FAIL", "INCOMPLETE"].includes(dec.verdict)) {
     return { ok: false, error: "Review artifact is missing a valid decision.verdict (PASS, FAIL, or INCOMPLETE)." };
   }
   if (!proj || typeof proj !== "object" || typeof proj.target_part !== "string") {
@@ -232,6 +232,41 @@ export function parseDesignReviewJson(raw: unknown): { ok: true; review: DesignR
   }
   if (!Array.isArray(rec.checks) || !Array.isArray(rec.resources) || !Array.isArray(rec.clocks)) {
     return { ok: false, error: "Review artifact must contain arrays for checks, resources, and clocks." };
+  }
+  // Validate the fields used by the workbench and Markdown exporter before saving history.
+  const record = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === "object" && !Array.isArray(v);
+  const strings = (v: unknown, keys: string[]) =>
+    record(v) && keys.every(k => typeof v[k] === "string");
+  const rows = (v: unknown, keys: string[]) =>
+    Array.isArray(v) && v.every(row => strings(row, keys));
+  const counts = dec.summary_counts;
+  if (!record(counts) || !["pass", "fail", "incomplete_or_uncomparable"].every(k =>
+      Number.isSafeInteger(counts[k]) && Number(counts[k]) >= 0) ||
+      !strings(dec, ["headline", "largest_relevant_change"]) ||
+      typeof proj.name !== "string" || typeof rec.generated_at_utc !== "string" ||
+      typeof rec.verification_scope !== "string" ||
+      !rows(rec.checks, ["id", "category", "status", "message", "code"]) ||
+      !rows(rec.advisories, ["severity", "code", "message"]) ||
+      !rows(rec.resources, ["resource_id", "label", "report_source", "delta_display", "status"]) ||
+      !rec.resources.every(r => r.project_min_reserve === null || Number.isFinite(r.project_min_reserve)) ||
+      !rows(rec.clocks, ["clock_name", "status", "delta_display", "report_source"]) ||
+      !record(rec.hierarchy) || !rows(rec.hierarchy.modules, ["module"]) ||
+      !record(rec.builds)) {
+    return { ok: false, error: "Missing or malformed review summary, evidence rows or build metadata." };
+  }
+  for (const side of [rec.builds.base, rec.builds.candidate]) {
+    if (!record(side) || (side.provenance_files != null &&
+        (!Array.isArray(side.provenance_files) || !side.provenance_files.every(f => typeof f === "string"))) ||
+        (record(side.provenance) && side.provenance.build_spec_sha256 != null &&
+         typeof side.provenance.build_spec_sha256 !== "string")) {
+      return { ok: false, error: "Malformed build provenance." };
+    }
+  }
+  if (dec.verdict === "PASS" && (dec.exit_code !== 0 || !rec.checks.length ||
+      counts.fail !== 0 || counts.incomplete_or_uncomparable !== 0 || counts.pass !== rec.checks.length ||
+      rec.checks.some(c => c.status !== "PASS"))) {
+    return { ok: false, error: "PASS conflicts with the supplied requirement checks." };
   }
   return { ok: true, review: obj as DesignReviewDocument };
 }

@@ -84,6 +84,7 @@ jobs:
       - name: Checkout repository with full history for merge-base resolution
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Resolve MERGE_BASE and PR_HEAD commits
@@ -213,6 +214,7 @@ jobs:
       - name: Checkout repository with history
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Bind commits and target ID from producer outputs or explicit PR inputs
@@ -382,6 +384,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
