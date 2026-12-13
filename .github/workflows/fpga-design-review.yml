@@ -7,6 +7,7 @@ on:
       - "rtl/**"
       - "constraints/**"
       - "rtl_gate_estimator/fpga_review/**"
+      - "rtl_gate_estimator/tests/test_release_blocker_acceptance.py"
       - "rtl_gate_estimator/scripts/rtl_review.py"
       - "rtl_gate_estimator/scripts/ci_fpga_review.py"
       - ".github/workflows/fpga-design-review.yml"
@@ -61,6 +62,7 @@ env:
   # Pinned open FPGA toolchain release for GitHub-hosted builds (Ubuntu x64)
   OSS_CAD_SUITE_TAG: "2026-03-02"
   OSS_CAD_SUITE_ARCHIVE: "oss-cad-suite-linux-x64-20260302.tgz"
+  OSS_CAD_SUITE_SHA256: "92ca8926e8a3a780079a12aa008cf5cbcae20f9bf805c9ad92cb32821f7c8f6d"
 
 jobs:
   # Job 1: Build both MERGE_BASE and PR_HEAD from clean detached checkouts on untrusted PR code
@@ -84,6 +86,7 @@ jobs:
       - name: Checkout repository with full history for merge-base resolution
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Resolve MERGE_BASE and PR_HEAD commits
@@ -135,7 +138,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$HOME/oss-cad"
-          curl -sSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
+          curl -fsSL --retry 3 "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
+          echo "${OSS_CAD_SUITE_SHA256}  /tmp/oss-cad-suite.tgz" | sha256sum --check -
           tar -xzf /tmp/oss-cad-suite.tgz -C "$HOME/oss-cad"
           rm -f /tmp/oss-cad-suite.tgz
           echo "$HOME/oss-cad/oss-cad-suite/bin" >> "$GITHUB_PATH"
@@ -194,6 +198,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Exercise detached Git revisions with real ECP5 builds
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 8
+        run: |
+          python -m pip install --no-cache-dir pytest
+          python -m pytest -q rtl_gate_estimator/tests/test_release_blocker_acceptance.py::test_matrix_a_e_f_g_end_to_end_local_ci_git_harness
+
   # Job 2: Compare retrieved revision-matched artifacts (never falls back to examples/)
   fpga-pr-review:
     needs: [build-fpga-revisions]
@@ -213,6 +224,7 @@ jobs:
       - name: Checkout repository with history
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Bind commits and target ID from producer outputs or explicit PR inputs
@@ -382,6 +394,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5

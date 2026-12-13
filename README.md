@@ -11,7 +11,13 @@ FPGA Build Review compares the native build reports for two revisions of an FPGA
 | FPGA revision review | Compare two Lattice ECP5 builds against a YAML or JSON policy. Review the decision in the dashboard or export JSON, Markdown, and offline HTML. |
 | RTL estimation | Explore a generic ASIC cell estimate, the features that drive it, and Yosys synthesis evidence when available. |
 
-The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6BG381C`. The depth-512 build reports 123.32 MHz against a 100 MHz clock requirement and leaves 55 of 56 block RAMs available. The oversized design leaves 40 available where the project requires 44, so the review rejects it. Hosted PR review and physical-board validation are pending.
+The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6BG381C`. The depth-512 build reports 123.32 MHz against a 100 MHz clock requirement and leaves 55 of 56 block RAMs available. The oversized design leaves 40 available where the project requires 44, so the review rejects it. [Hosted PR validation](https://github.com/mohamedzayn472/circuit-canvas-fpga-review/pull/1) exercised the merge base and PR head. The [hosted FIFO512 build](https://github.com/mohamedzayn472/circuit-canvas-fpga-review/actions/runs/49092114360) reached 136.986 MHz with a different toolchain from the archived example. Compare measurements within each build pair. The example has unconstrained I/O and has not been verified on a physical board.
+
+### Reading a result
+
+Always inspect the engineering verdict in `review.json`. An advisory job can succeed with a failing or incomplete design. Review any policy change before accepting a PASS. The browser displays imported reports without independently authenticating their origin.
+
+The public demo uses `AICHD_PUBLIC_DEMO=1`. Open `/compare` for the two curated examples and JSON import. Local directory comparison and RTL synthesis require a local installation. Check `/api/health` for the running mode and Render commit when available.
 
 ## Quick Start: Compare Two FPGA Builds (PowerShell)
 
@@ -31,7 +37,7 @@ The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6B
 .\Open_Dashboard.bat
 ```
 
-Documented CLI exit codes: `0` = `PASS` (or `--report-only`), `2` = policy/timing/reserve `FAIL`, `3` = `INCOMPLETE` / invalid / ambiguous / missing-provenance evidence. Local workstation mode runs filesystem directory comparisons, while the Render deployment (`AICHD_PUBLIC_DEMO=1`) exposes curated examples and `review.json` uploads. See [examples/streaming_daq/README.md](examples/streaming_daq/README.md) and [docs/ci_fpga_review.md](docs/ci_fpga_review.md).
+Documented CLI exit codes: `0` = `PASS` (or `--report-only`), `2` = policy/timing/reserve `FAIL`, `3` = `INCOMPLETE` / invalid / ambiguous / missing-provenance evidence. Local workstation mode runs filesystem directory comparisons, while the public demo configuration (`AICHD_PUBLIC_DEMO=1`) exposes curated examples and `review.json` uploads. See [examples/streaming_daq/README.md](examples/streaming_daq/README.md) and [docs/ci_fpga_review.md](docs/ci_fpga_review.md).
 
 ## RTL estimation reference
 

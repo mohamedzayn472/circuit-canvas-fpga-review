@@ -1,3 +1,4 @@
+import { isPublicDemoMode } from "@/lib/design-review";
 import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
@@ -42,10 +43,12 @@ export async function GET(req: Request) {
   const workspaceNorm = path.resolve(rootDir).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
   const workspaceId = createHash("sha256").update(workspaceNorm).digest("hex").slice(0, 16);
 
-  if (!deep) {
+  if (!deep || isPublicDemoMode()) {
     return NextResponse.json({
       ok: true,
       app: "aichd-circuit-canvas",
+      publicDemoMode: isPublicDemoMode(),
+      gitCommit: process.env.RENDER_GIT_COMMIT ?? null,
       workspaceId,
       mode: "lightweight",
       runId: manifest.run_id,

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import subprocess
+import sys
 
 from scripts.manifest_utils import find_yosys_binary_strict
 
@@ -81,6 +82,9 @@ _UNSUPPORTED_SOURCE_HINTS = (
 
 def _run_yosys_script(yosys_bin: str, script_path: Path, timeout: int = 120) -> Tuple[int, str, str]:
     env = os.environ.copy()
+    # Keep ABC temporary paths free of spaces on older Linux builds.
+    if sys.platform.startswith("linux"):
+        env["TMPDIR"] = "."
     oss_bin = Path(yosys_bin).resolve().parent
     oss_lib = oss_bin.parent / "lib"
     extra_parts = [str(oss_bin)]
@@ -91,7 +95,9 @@ def _run_yosys_script(yosys_bin: str, script_path: Path, timeout: int = 120) -> 
 
     try:
         res = subprocess.run(
-            [yosys_bin, "-s", str(script_path)],
+            [str(Path(yosys_bin).absolute()), "-s", script_path.name],
+            # Yosys 0.23 tee treats quotes literally. Keep output names relative to this isolated job.
+            cwd=script_path.parent,
             capture_output=True,
             text=True,
             env=env,
@@ -326,7 +332,7 @@ def estimate_generic_cells_before_abc(
             f'write_json "{pass1_path.as_posix()}"\n'
             f'hierarchy -check -top {top_module}\n'
             f'synth -noabc -top {top_module}\n'
-            f'tee -o "{stats_path.as_posix()}" stat -json\n',
+            f'tee -o {stats_path.name} stat -json\n',
             encoding="utf-8",
         )
         rc, _, _ = _run_yosys_script(yosys_bin, estimate_script, timeout=min(timeout, 15))
@@ -593,7 +599,7 @@ def elaborate_and_synthesize(
                     f'read_verilog -sv "{src_path.as_posix()}"',
                     f"hierarchy -check -top {top_module}",
                     f"synth -noabc -top {top_module}",
-                    f'tee -q -o "{pre_stat_path.as_posix()}" stat -json',
+                    f'tee -q -o {pre_stat_path.name} stat -json',
                     f'write_json "{pre_net_path.as_posix()}"',
                     "",
                 ]),
@@ -607,7 +613,7 @@ def elaborate_and_synthesize(
             f'read_verilog -sv "{src_path.as_posix()}"',
             f"hierarchy -check -top {top_module}",
             synth_cmd,
-            f'tee -q -o "{post_stat_path.as_posix()}" stat -json',
+            f'tee -q -o {post_stat_path.name} stat -json',
             "ltp",
             "",
         ]
@@ -635,7 +641,7 @@ def elaborate_and_synthesize(
                 f'read_verilog -sv "{src_path.as_posix()}"',
                 f"hierarchy -check -top {top_module}",
                 synth_cmd,
-                f'tee -q -o "{post_stat_path.as_posix()}" stat -json',
+                f'tee -q -o {post_stat_path.name} stat -json',
                 "",
             ]
             pass2_stat_ys.write_text("\n".join(ys_noltp), encoding="utf-8")

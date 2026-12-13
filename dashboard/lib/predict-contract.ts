@@ -100,6 +100,7 @@ export const FEATURE_CATEGORIES: Record<FeatureKey, string> = {
 };
 
 export type ApiErrorCode =
+  | "public_demo_disabled"
   | "invalid_target"
   | "invalid_rtl"
   | "payload_too_large"

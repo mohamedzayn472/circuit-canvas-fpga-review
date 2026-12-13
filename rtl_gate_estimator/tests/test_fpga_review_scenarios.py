@@ -319,3 +319,17 @@ def test_12_iverilog_daq_simulation(tmp_path):
     assert "SIM_B_DEPTH512_FREEZE: accepted=256 emitted=255 overflow=0 stalls=143 occ=1 seq_err=0" in res["stdout"]
     assert "SIM_B_DEPTH512_DRAINED: accepted=256 emitted=256 overflow=0 stalls=179 occ=0 empty=1 seq_err=0" in res["stdout"]
     assert "PASS: tb_streaming_daq" in res["stdout"]
+
+
+def test_hold_scope_requires_completed_log(tmp_path):
+    cfg = load_project_config(DAQ_CFG_PATH)
+    candidate = _copy_build(DAQ_PASS, tmp_path / "candidate")
+    def scope():
+        return compare_builds(DAQ_BASE, candidate, cfg)["clocks"][0]["hold_check_scope"]
+
+    assert "does not establish hold closure" in scope()
+    log = candidate / "nextpnr.log"
+    log.write_text("Info: Routing...\n", encoding="utf-8")
+    assert "unavailable" in scope()
+    log.unlink()
+    assert "unavailable" in scope()

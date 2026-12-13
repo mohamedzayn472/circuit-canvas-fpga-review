@@ -119,3 +119,20 @@ def test_matrix_b_unavailable_synthesis_tool(tmp_path):
     assert rc != 0
     assert payload["error_code"] == "unavailable_tooling"
     assert "ml_prediction" not in payload
+
+
+def test_yosys_stat_and_abc_in_spaced_temp_dir(tmp_path, monkeypatch):
+    import tempfile
+
+    if not find_yosys_binary_strict():
+        pytest.skip("Yosys unavailable")
+    scratch = tmp_path / "job with spaces"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    monkeypatch.setenv("TMPDIR", str(scratch))
+    result = elaborate_and_synthesize(
+        "module readiness_and(input wire a, input wire b, output wire y); assign y = a & b; endmodule\n",
+        target="asic", display_name="readiness_and.v",
+    )
+    assert result["ok"], result
+    assert result["synthesis"]["cell_count"] == 1

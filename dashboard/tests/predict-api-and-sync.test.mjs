@@ -14,6 +14,7 @@ const REPO_ROOT = path.resolve(DASHBOARD_DIR, "..");
 async function loadTranspiledRoute() {
   const buildTmp = fs.mkdtempSync(path.join(os.tmpdir(), "aichd-route-test-"));
   const files = [
+    { src: "lib/design-review.ts", out: "lib/design-review.mjs" },
     { src: "lib/predict-contract.ts", out: "lib/predict-contract.mjs" },
     { src: "lib/python-runner.ts", out: "lib/python-runner.mjs" },
     { src: "lib/run-history.ts", out: "lib/run-history.mjs" },
@@ -23,6 +24,7 @@ async function loadTranspiledRoute() {
   for (const f of files) {
     const raw = fs.readFileSync(path.join(DASHBOARD_DIR, f.src), "utf-8");
     const rewritten = raw
+      .replaceAll('from "@/lib/design-review"', 'from "./design-review.mjs"')
       .replaceAll('from "@/lib/predict-contract"', 'from "./predict-contract.mjs"')
       .replaceAll('from "@/lib/python-runner"', 'from "./python-runner.mjs"')
       .replaceAll('from "@/lib/run-history"', 'from "./run-history.mjs"')
@@ -350,3 +352,21 @@ test("sync-data.js fails build when manifest is missing or mismatched", () => {
   });
 });
 
+
+test("public mode rejects prediction before reading RTL or resolving Python", async () => {
+  const { handlePredictPost } = await loadTranspiledRoute();
+  for (const [key, value] of [["AICHD_PUBLIC_DEMO", "1"], ["RENDER", "true"]]) {
+    const original = process.env[key];
+    try {
+      process.env[key] = value;
+      const request = new Request("http://localhost/api/predict", { method: "POST", body: "{}" });
+      const result = await handlePredictPost(request, { resolvePython: () => assert.fail("unexpected Python") });
+      assert.equal(result.status, 403);
+      assert.equal((await result.json()).error_code, "public_demo_disabled");
+      assert.equal(request.bodyUsed, false);
+    } finally {
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    }
+  }
+});

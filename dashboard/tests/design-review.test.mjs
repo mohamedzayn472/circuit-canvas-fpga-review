@@ -189,3 +189,13 @@ test("Public demo boundary disables local dir compare while review history round
   assert.equal(afterBoth[1].review.decision.verdict, "PASS");
   delete globalThis.window;
 });
+
+test("import rejects malformed rows and a PASS contradicted by checks", async () => {
+  const { parseDesignReviewJson } = await loadTsModule("lib/design-review.ts");
+  const doc = JSON.parse(fs.readFileSync(path.join(repoRoot, "examples/streaming_daq/reviews/fifo16_to_fifo512_pass/review.json"), "utf8"));
+  for (const patch of [
+    { checks: [null] }, { resources: [{}] }, { advisories: null },
+    { decision: {...doc.decision, summary_counts: undefined} },
+    { checks: doc.checks.map(c => ({...c, status: "FAIL"})) },
+  ]) assert.equal(parseDesignReviewJson({...doc, ...patch}).ok, false);
+});

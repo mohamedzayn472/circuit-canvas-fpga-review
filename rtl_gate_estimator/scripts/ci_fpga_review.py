@@ -129,7 +129,7 @@ def _cmd_pr(args: argparse.Namespace) -> int:
         ("candidate", args.head_producer_outcome, cand_prod_status),
     ):
         if pstat is not None and pstat.get("ok") is not True:
-            producer_notes.append(f"{side} producer failed/skipped: {pstat.get('reason', 'unknown failure')}")
+            producer_notes.append(f"{side} producer failed/skipped: {pstat.get('reason') or pstat.get('failed_stage') or 'unknown failure'}")
         elif outcome and outcome not in ("success", ""):
             producer_notes.append(f"{side} producer workflow step reported outcome '{outcome}'.")
 

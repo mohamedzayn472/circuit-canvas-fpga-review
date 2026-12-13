@@ -570,6 +570,7 @@ def parse_build_artifact(
         "constraints_sha256": provenance["constraints_sha256"],
         "unconstrained_warnings": pnr_log_info["unconstrained_warnings"],
         "hold_violations": pnr_log_info["hold_violations"],
+        "nextpnr_log_completed": pnr_log_info["completed"],
         "critical_paths": critical_paths,
         "hierarchy": hierarchy,
         "provenance_files": provenance_files,
