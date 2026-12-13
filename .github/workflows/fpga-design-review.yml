@@ -85,6 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Resolve MERGE_BASE and PR_HEAD commits
         id: commits
@@ -214,6 +215,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Bind commits and target ID from producer outputs or explicit PR inputs
         id: ctx
@@ -372,6 +374,15 @@ jobs:
             fpga_review_bundle/summary.md
             fpga_review_bundle/report.html
           retention-days: 30
+
+      - name: Validate isolated report copies under enforcement
+        run: python validation_matrix.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controlled-matrix
+          path: matrix_results/
+          retention-days: 14
 
   # Job 3: Explicit non-PR bundled FIFO demo
   fpga-demo-example:
