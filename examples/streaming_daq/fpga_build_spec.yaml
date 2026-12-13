@@ -11,5 +11,5 @@ rtl_files:
   - examples/streaming_daq/rtl/daq_consumer.v
   - examples/streaming_daq/rtl/streaming_daq_top.v
 parameters: {}
-seed: 2
+seed: 1
 no_bitstream: false

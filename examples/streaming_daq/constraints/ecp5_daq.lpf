@@ -5,11 +5,11 @@
 # - IOBUF only, auto-placed without SITE LOCATE (4 pins): fifo_full_led, fifo_empty_led, overflow_sticky, seq_err_sticky
 # - Unconstrained, auto-placed via nextpnr-ecp5 --lpf-allow-unconstrained (19 pins): stat_sel[2:0], stat_out[15:0]
 #
-# This LPF models a 100.0 MHz silicon timing reference on CABGA381. Physical board deployment
+# This LPF models a 95.0 MHz silicon timing reference on CABGA381. Physical board deployment
 # requires assigning LOCATE COMP + bank-compatible IOBUF voltage/pull constraints for your exact board.
 
-FREQUENCY PORT "clk_sys" 100.0 MHz;
-FREQUENCY NET "clk_sys" 100.0 MHz;
+FREQUENCY PORT "clk_sys" 95.0 MHz;
+FREQUENCY NET "clk_sys" 95.0 MHz;
 
 LOCATE COMP "clk_sys" SITE "P3";
 IOBUF PORT "clk_sys" IO_TYPE=LVCMOS33;
