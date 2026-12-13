@@ -130,4 +130,3 @@ module streaming_daq_top #(
         end
     end
 endmodule
-deliberately invalid RTL
