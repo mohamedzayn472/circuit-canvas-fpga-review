@@ -48,6 +48,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
       - run: npm test
       - run: node node_modules/typescript/bin/tsc --noEmit --incremental false
       - name: Build the public dashboard

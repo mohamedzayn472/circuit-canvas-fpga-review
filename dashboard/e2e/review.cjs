@@ -1,8 +1,10 @@
 // Run against a production build with AICHD_PUBLIC_DEMO=1.
-const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
-
 async function run() {
+  const { default: assert } = await import("node:assert/strict");
+  const { readFileSync } = await import("node:fs");
+  const { pathToFileURL } = await import("node:url");
+  // Resolve the isolated test runner from NODE_PATH without bundling it in production.
+  const { default: { chromium } } = await import(pathToFileURL(require.resolve("playwright-core")).href);
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     for (const width of [1440, 390, 820]) {
@@ -59,7 +61,7 @@ async function run() {
         await page.getByRole("button",{name:"Export JSON"}).click();
         const download = await downloading;
         assert.equal(download.suggestedFilename(),"review.json");
-        const exported = JSON.parse(require("node:fs").readFileSync(await download.path(),"utf8"));
+        const exported = JSON.parse(readFileSync(await download.path(),"utf8"));
         assert.equal(exported.decision.verdict,"PASS");
 
         // Simulate a default example arriving after the user's invalid import.
@@ -84,6 +86,13 @@ async function run() {
         assert.equal(response.status(),200,path);
         await page.locator("main").first().waitFor();
         assert.ok((await page.locator("main").first().innerText()).trim().length > 0,path);
+        if (path === "/predict") {
+          const source = page.getByLabel("Verilog source code");
+          assert.equal(await source.isEditable(), false);
+          assert.match(await source.inputValue(), /module ripple_adder_4bit/);
+          assert.equal(await page.getByLabel("Synthesis target").isDisabled(), true);
+          assert.equal(await page.getByRole("button", {name:"Run analysis"}).isEnabled(), true);
+        }
       }
       assert.deepEqual(errors,[]);
       console.log("Passed at",width);
