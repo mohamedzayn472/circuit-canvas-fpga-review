@@ -48,6 +48,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
       - run: npm test
       - run: node node_modules/typescript/bin/tsc --noEmit --incremental false
       - name: Build the public dashboard
@@ -73,3 +74,42 @@ jobs:
           path: dashboard/screens/
           if-no-files-found: ignore
           retention-days: 7
+
+  public-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the exact Dockerfile used by Render
+        run: |
+          docker build --progress=plain -t fpga-public .
+          docker run --name review --memory=512m --memory-swap=512m -d -p 127.0.0.1:3010:3000 fpga-public
+          trap 'docker logs --tail 30 review; docker stop review' EXIT
+          url=http://127.0.0.1:3010
+          curl --retry 20 --retry-all-errors --retry-delay 2 -fsS "$url/api/health"
+          for i in 1 2 3; do
+            curl -fsS "$url/api/health?deep=1" > "/tmp/health-$i.json" &
+          done
+          wait
+          for i in 1 2 3; do
+            test -s "/tmp/health-$i.json"
+            jq -e '.ready == true and .yosys_available and .iverilog_available' "/tmp/health-$i.json"
+          done
+          curl -fsS "$url/api/reviews/examples" | jq -e '.publicDemoMode and (.localDirCompareEnabled == false) and ([.examples[].review.decision.verdict] | sort == ["FAIL","PASS"])'
+          curl -fsS "$url/" -o /tmp/fpga-home.html
+          grep -q "Compare FPGA builds" /tmp/fpga-home.html
+          node -e 'const code=require("node:fs").readFileSync("dashboard/lib/demo-rtl.ts","utf8").split("\x60")[1]; process.stdout.write(JSON.stringify({code,target:"asic"}))' > /tmp/adder.json
+          for i in 1 2 3; do
+            curl -fsS -H 'Content-Type: application/json' --data-binary @/tmp/adder.json "$url/api/predict" > "/tmp/result-$i.json" &
+          done
+          wait
+          test -s /tmp/result-1.json
+          jq -e '.success and (.measuredSynthesis.cellCount > 0)' /tmp/result-1.json
+          cmp /tmp/result-1.json /tmp/result-2.json
+          cmp /tmp/result-1.json /tmp/result-3.json
+          node -e 'process.stdout.write(JSON.stringify({...require("/tmp/adder.json"), extra:"x".repeat(17000)}))' > /tmp/oversize.json
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @/tmp/oversize.json "$url/api/predict")" = 403
+          docker exec review sh -c 'cat /sys/fs/cgroup/memory.peak || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"code":"module example; endmodule"}' "$url/api/predict")" = 403

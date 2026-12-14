@@ -89,6 +89,7 @@ endmodule
 
     comp = subprocess.run(
         [iverilog, "-g2012", "-s", "tb_ripple_adder_4bit", "-o", str(sim_path), str(dut_path), str(tb_path)],
+        input="",
         capture_output=True,
         text=True,
         timeout=30,

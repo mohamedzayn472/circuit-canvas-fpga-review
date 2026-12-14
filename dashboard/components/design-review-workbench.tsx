@@ -191,6 +191,10 @@ export default function DesignReviewWorkbench() {
     setErrorMsg(null);
 
     try {
+      if (file.size > 8 * 1024 * 1024) {
+        setErrorMsg("This report exceeds the 8 MiB browser import limit. Export a compact review.json.");
+        return;
+      }
       const text = await file.text();
       if (intent.current !== token) return;
       const parsed = parseDesignReviewJson(text);
@@ -446,7 +450,9 @@ export default function DesignReviewWorkbench() {
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       <StatusBadge status={activeReview.decision.verdict} />
                       <span className="rtl-badge rtl-badge-muted">
-                        {activeReview.decision.is_demo_example
+                        {activeSourceLabel.startsWith("Imported:")
+                          ? "Imported report · provenance not independently verified"
+                          : activeReview.decision.is_demo_example
                           ? "Bundled Example Demo"
                           : activeReview.decision.review_mode === "revision_verified"
                           ? activeReview.decision.revision_verified

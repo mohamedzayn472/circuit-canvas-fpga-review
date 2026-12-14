@@ -3,8 +3,34 @@ import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
 import { resolveWorkingPythonInterpreter, runPythonModule } from "@/lib/python-runner";
+import { isPublicDemoMode } from "@/lib/design-review";
 
 export const dynamic = "force-dynamic";
+
+async function checkTools(rootDir: string, backendDir: string) {
+  const py = await resolveWorkingPythonInterpreter(rootDir);
+  const { stdout } = await runPythonModule(
+    py, ["scripts/verify_deployment_readiness.py"], backendDir, 60_000
+  );
+  return JSON.parse(stdout) as Record<string, unknown> & {ready: boolean};
+}
+
+// Collapse concurrent public probes into one Python process per worker.
+let probe: ReturnType<typeof checkTools> | undefined;
+let validUntil = 0;
+function publicProbe(rootDir: string, backendDir: string) {
+  if (!probe || Date.now() >= validUntil) {
+    validUntil = Infinity;
+    probe = checkTools(rootDir, backendDir).then(result => {
+      validUntil = Date.now() + (result.ready ? 30_000 : 0);
+      return result;
+    }).catch(error => {
+      validUntil = 0;
+      throw error;
+    });
+  }
+  return probe;
+}
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -46,6 +72,8 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ok: true,
       app: "aichd-circuit-canvas",
+      product: "FPGA Build Review",
+      commit: process.env.RENDER_GIT_COMMIT ?? null,
       workspaceId,
       mode: "lightweight",
       runId: manifest.run_id,
@@ -56,25 +84,18 @@ export async function GET(req: Request) {
   }
 
   try {
-    const py = await resolveWorkingPythonInterpreter(rootDir);
-    const { stdout } = await runPythonModule(
-      py,
-      ["scripts/verify_deployment_readiness.py"],
-      backendDir,
-      60_000
-    );
-    const readiness = JSON.parse(stdout);
+    const readiness = await (isPublicDemoMode() ? publicProbe : checkTools)(rootDir, backendDir);
     return NextResponse.json({
       ok: Boolean(readiness.ready),
       mode: "deep",
       ...readiness,
-    });
-  } catch (err) {
+    }, { status: readiness.ready ? 200 : 503 });
+  } catch {
     return NextResponse.json(
       {
         ok: false,
         mode: "deep",
-        error: err instanceof Error ? err.message : "Deep readiness check failed.",
+        error: "Deep readiness check failed.",
       },
       { status: 503 }
     );
