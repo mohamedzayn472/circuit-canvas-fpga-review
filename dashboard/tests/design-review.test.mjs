@@ -23,6 +23,29 @@ function loadTsModule(relPath) {
   return import(pathToFileURL(tmpFile).href);
 }
 
+test("Reject contradictory and malformed review artifacts before rendering", async () => {
+  const mod = await loadTsModule("lib/design-review.ts");
+  const sample = JSON.parse(fs.readFileSync(path.join(repoRoot, "examples/streaming_daq/reviews/fifo16_to_fifo512_pass/review.json"), "utf8"));
+  assert.equal(mod.parseDesignReviewJson(sample).ok, true);
+  for (const mutate of [
+    d => { delete d.decision.summary_counts; },
+    d => { d.decision.summary_counts.fail = 1; },
+    d => { d.decision.exit_code = 2; },
+    d => { d.checks = []; },
+    d => { d.checks[0].status = "FAIL"; },
+    d => { d.resources[0] = null; },
+    d => { d.resources[0].remaining = 0; },
+    d => { d.clocks[0].candidate_achieved_mhz = 50; },
+    d => { d.builds.base.provenance_files = {}; },
+    d => { d.hierarchy.modules = [null]; },
+    d => { d.advisories = [null]; },
+  ]) {
+    const changed = structuredClone(sample);
+    mutate(changed);
+    assert.equal(mod.parseDesignReviewJson(changed).ok, false, String(mutate));
+  }
+});
+
 test("Sequence Row J: PASS -> reserve FAIL -> INCOMPLETE missing SHA -> invalid JSON clears green verdict", async () => {
   const mod = await loadTsModule("lib/design-review.ts");
 
@@ -68,6 +91,7 @@ test("Sequence Row J: PASS -> reserve FAIL -> INCOMPLETE missing SHA -> invalid 
   incDoc.decision.review_mode = "revision_verified";
   incDoc.decision.revision_verified = false;
   incDoc.decision.headline = "INCOMPLETE — 1 check(s) missing required build or constraint evidence";
+  incDoc.decision.summary_counts = {pass:0, fail:0, incomplete_or_uncomparable:1, advisories:incDoc.advisories.length};
   incDoc.checks = [
     {
       id: "revision_provenance:candidate",
@@ -168,6 +192,7 @@ test("Public demo boundary disables local dir compare while review history round
   incDoc.decision.exit_code = 3;
   incDoc.decision.review_mode = "revision_verified";
   incDoc.decision.revision_verified = false;
+  incDoc.decision.summary_counts = {pass:0, fail:0, incomplete_or_uncomparable:1, advisories:incDoc.advisories.length};
   incDoc.checks = [
     {
       id: "build_spec_provenance:candidate",

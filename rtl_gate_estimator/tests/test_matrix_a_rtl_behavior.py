@@ -215,7 +215,7 @@ def test_matrix_a_targets_asic_xilinx_intel_and_iverilog_compile(tmp_path):
 
     # Verify independent Icarus compilation succeeds
     iv = find_iverilog_binary_strict()
-    comp = subprocess.run([iv, "-g2012", "-o", str(tmp_path / "alu_sim"), str(rtl_file)], capture_output=True, text=True, shell=False)
+    comp = subprocess.run([iv, "-g2012", "-o", str(tmp_path / "alu_sim"), str(rtl_file)], input="", capture_output=True, text=True, shell=False)
     assert comp.returncode == 0, comp.stderr
 
     ml_counts = {}

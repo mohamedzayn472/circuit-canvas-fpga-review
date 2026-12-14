@@ -233,7 +233,64 @@ export function parseDesignReviewJson(raw: unknown): { ok: true; review: DesignR
   if (!Array.isArray(rec.checks) || !Array.isArray(rec.resources) || !Array.isArray(rec.clocks)) {
     return { ok: false, error: "Review artifact must contain arrays for checks, resources, and clocks." };
   }
-  return { ok: true, review: obj as DesignReviewDocument };
+  // This validates the contents of a report. It cannot authenticate its author.
+  const review = obj as DesignReviewDocument;
+  const invalid = (error: string) => ({ ok: false as const, error });
+  const record = (x: unknown): x is Record<string, unknown> =>
+    !!x && typeof x === "object" && !Array.isArray(x);
+  const strings = (x: unknown, fields: string[]) =>
+    record(x) && fields.every(field => typeof x[field] === "string");
+  const textOrAbsent = (x: unknown) => x == null || typeof x === "string";
+  const statuses = ["PASS", "FAIL", "INCOMPLETE", "NOT_COMPARABLE", "UNAVAILABLE"];
+  const { decision, checks, resources, clocks, hierarchy, builds, advisories } = review;
+  if (!strings(proj, ["name", "required_stage"]) ||
+      !strings(decision, ["verdict", "headline", "largest_relevant_change"]) ||
+      !textOrAbsent(review.verification_scope) || !record(decision.summary_counts) ||
+      !Array.isArray(advisories) || !advisories.every(a => strings(a, ["severity", "code", "message"])) ||
+      !checks.length || !checks.every(c => strings(c, ["id", "category", "code", "message"]) && statuses.includes(c.status))) {
+    return invalid("Report is missing required project, decision or check details.");
+  }
+  if (!record(builds) || ![builds.base, builds.candidate].every(side => {
+    if (!record(side) || !textOrAbsent(side.stage_label)) return false;
+    if (side.provenance_files != null && (!Array.isArray(side.provenance_files) ||
+        !side.provenance_files.every(item => typeof item === "string"))) return false;
+    const meta = side.provenance;
+    return meta == null || (record(meta) && [meta.git_commit_sha, meta.target_id, meta.build_spec_sha256,
+      meta.revision_label, meta.revision].every(textOrAbsent));
+  }) || !record(hierarchy) || !textOrAbsent(hierarchy.note) || !Array.isArray(hierarchy.modules) ||
+      !hierarchy.modules.every(m => strings(m, ["module"]))) {
+    return invalid("Report contains invalid build or module metadata.");
+  }
+  if (!resources.every(r => strings(r, ["resource_id", "label", "delta_display", "report_source"]) &&
+      statuses.includes(r.status) && [r.base_used, r.candidate_used, r.candidate_available, r.remaining,
+        r.project_min_reserve, r.project_max_used].every(n => n === null || Number.isSafeInteger(n))) ||
+      !clocks.every(c => strings(c, ["clock_name", "delta_display", "hold_check_scope"]) &&
+        statuses.includes(c.status) && [c.target_mhz, c.candidate_achieved_mhz, c.base_achieved_mhz,
+          c.setup_slack_ns].every(n => n === null || Number.isFinite(n)))) {
+    return invalid("Invalid clock or resource entry. Re-export the complete review.");
+  }
+  const pass = checks.filter(c => c.status === "PASS").length;
+  const fail = checks.filter(c => c.status === "FAIL").length;
+  const incomplete = checks.filter(c => ["INCOMPLETE", "NOT_COMPARABLE"].includes(c.status)).length;
+  const counts = decision.summary_counts;
+  const verdict = fail ? "FAIL" : incomplete ? "INCOMPLETE" : "PASS";
+  if (decision.verdict !== verdict || decision.exit_code !== ({PASS:0, FAIL:2, INCOMPLETE:3})[verdict] ||
+      counts.pass !== pass || counts.fail !== fail || counts.incomplete_or_uncomparable !== incomplete ||
+      counts.advisories !== advisories.length) {
+    return invalid("Verdict, exit code or summary counts disagree with the requirement checks.");
+  }
+  if (verdict === "PASS" && (!pass || !resources.length ||
+      (decision.review_mode === "revision_verified" && decision.revision_verified !== true) ||
+      resources.some(r => r.status === "FAIL" ||
+        (r.candidate_used != null && r.candidate_available != null &&
+          (r.remaining !== r.candidate_available - r.candidate_used || r.candidate_used > r.candidate_available)) ||
+        (r.project_min_reserve != null && (r.remaining == null || r.remaining < r.project_min_reserve)) ||
+        (r.project_max_used != null && (r.candidate_used == null || r.candidate_used > r.project_max_used))) ||
+      clocks.some(c => c.required && (c.status !== "PASS" || c.target_mhz == null ||
+        c.candidate_achieved_mhz == null || c.candidate_achieved_mhz < c.target_mhz)))) {
+    return invalid("PASS conflicts with the reported timing, resource or revision evidence.");
+  }
+  return { ok: true, review };
 }
 
 export function readReviewHistory(): ReviewHistoryEntry[] {

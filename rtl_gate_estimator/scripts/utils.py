@@ -165,10 +165,11 @@ class CommandExecutor:
             oss_bin = Path.home() / "oss-cad-suite" / "bin"
             oss_lib = Path.home() / "oss-cad-suite" / "lib"
             if oss_bin.exists():
-                env["PATH"] = f"{oss_bin};{oss_lib};" + env.get("PATH", "")
+                env["PATH"] = os.pathsep.join([str(oss_bin), str(oss_lib), env.get("PATH", "")])
 
             result = subprocess.run(
                 cmd,
+                input="",
                 shell=True,
                 capture_output=True,
                 text=True,

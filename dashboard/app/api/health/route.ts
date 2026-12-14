@@ -46,6 +46,8 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ok: true,
       app: "aichd-circuit-canvas",
+      product: "FPGA Build Review",
+      commit: process.env.RENDER_GIT_COMMIT ?? null,
       workspaceId,
       mode: "lightweight",
       runId: manifest.run_id,
@@ -68,13 +70,13 @@ export async function GET(req: Request) {
       ok: Boolean(readiness.ready),
       mode: "deep",
       ...readiness,
-    });
-  } catch (err) {
+    }, { status: readiness.ready ? 200 : 503 });
+  } catch {
     return NextResponse.json(
       {
         ok: false,
         mode: "deep",
-        error: err instanceof Error ? err.message : "Deep readiness check failed.",
+        error: "Deep readiness check failed.",
       },
       { status: 503 }
     );
