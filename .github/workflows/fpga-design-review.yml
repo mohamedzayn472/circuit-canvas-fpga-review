@@ -135,7 +135,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$HOME/oss-cad"
-          curl -sSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
+          curl --fail --silent --show-error --location --retry 4 --retry-delay 3 --retry-all-errors "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_SUITE_TAG}/${OSS_CAD_SUITE_ARCHIVE}" -o /tmp/oss-cad-suite.tgz
           tar -xzf /tmp/oss-cad-suite.tgz -C "$HOME/oss-cad"
           rm -f /tmp/oss-cad-suite.tgz
           echo "$HOME/oss-cad/oss-cad-suite/bin" >> "$GITHUB_PATH"

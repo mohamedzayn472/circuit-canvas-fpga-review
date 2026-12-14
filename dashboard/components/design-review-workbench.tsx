@@ -95,9 +95,12 @@ export default function DesignReviewWorkbench() {
   const [candDirInput, setCandDirInput] = useState("examples/streaming_daq/builds/rev_b_fifo512");
   const [configPathInput, setConfigPathInput] = useState("examples/streaming_daq/daq_project.yaml");
 
+  // A slower earlier request must never replace a newer verdict.
+  const intent = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const initial = intent.current;
     const saved = readReviewHistory();
     setHistory(saved);
     const params = new URLSearchParams(window.location.search);
@@ -118,42 +121,39 @@ export default function DesignReviewWorkbench() {
         }
         if (data?.ok && Array.isArray(data.examples)) {
           setExamples(data.examples);
+          if (initial !== intent.current) return;
           if (reviewIdParam) {
             const match = saved.find((s) => s.id === reviewIdParam);
             if (match) {
               setActiveReview(match.review);
               setActiveSourceLabel(match.sourceLabel);
-              return;
+            } else {
+              setErrorMsg("This saved report was not found in this browser.");
             }
+            return;
           }
-          if (saved.length > 0 && !reviewIdParam) {
-            // Prefer bundled verified default first if history has stale items, or restore latest
-            const firstEx = data.examples[0];
-            if (firstEx) {
-              setSelectedExampleId(firstEx.id);
-              setActiveReview(firstEx.review);
-              setActiveSourceLabel(firstEx.label);
-              return;
-            }
-          }
-          if (data.examples[0]) {
-            setSelectedExampleId(data.examples[0].id);
-            setActiveReview(data.examples[0].review);
-            setActiveSourceLabel(data.examples[0].label);
+          const requested = params.get("example");
+          const example = requested
+            ? data.examples.find((item: ExampleCaseItem) => item.id === requested)
+            : data.examples[0];
+          if (example) {
+            setSelectedExampleId(example.id);
+            setActiveReview(example.review);
+            setActiveSourceLabel(example.label);
+          } else if (requested) {
+            setErrorMsg("This example is unavailable. Choose another report.");
           }
         }
       })
       .catch(() => {
-        if (saved[0]) {
-          setActiveReview(saved[0].review);
-          setActiveSourceLabel(saved[0].sourceLabel);
-        }
+        if (intent.current === initial) setErrorMsg("Examples unavailable. Import a report or retry.");
       });
   }, []);
 
   function commitReview(review: DesignReviewDocument, label: string, persistHistory = true, md?: string, htmlStr?: string) {
     setErrorMsg(null);
     setActiveReview(review);
+    if (persistHistory || label.startsWith("Imported:")) setSelectedExampleId("");
     setActiveSourceLabel(label);
     setActiveMarkdown(md ?? renderReviewMarkdownClient(review));
     setActiveHtml(htmlStr ?? "");
@@ -169,17 +169,22 @@ export default function DesignReviewWorkbench() {
   }
 
   function handleSelectExample(id: string) {
+    intent.current++;
+    setIsBusy(false);
     setSelectedExampleId(id);
     const ex = examples.find((item) => item.id === id);
-    if (!ex) return;
+    if (!ex) { setActiveReview(null); setErrorMsg(null); return; }
     setErrorMsg(null);
     commitReview(ex.review, ex.label, false);
   }
 
   async function handleFileImport(file: File | undefined) {
     if (!file) return;
+    const token = ++intent.current;
+    setIsBusy(false);
     // Clear any previous green/active review BEFORE validating new input so stale PASS never persists
     setActiveReview(null);
+    setSelectedExampleId("");
     setActiveSourceLabel("");
     setActiveMarkdown("");
     setActiveHtml("");
@@ -187,6 +192,7 @@ export default function DesignReviewWorkbench() {
 
     try {
       const text = await file.text();
+      if (intent.current !== token) return;
       const parsed = parseDesignReviewJson(text);
       if (!parsed.ok) {
         setErrorMsg(`Failed to import "${file.name}": ${parsed.error}`);
@@ -194,11 +200,14 @@ export default function DesignReviewWorkbench() {
       }
       commitReview(parsed.review, `Imported: ${file.name}`, true);
     } catch (err) {
+      if (intent.current !== token) return;
       setErrorMsg(`Failed to read "${file.name}": ${err instanceof Error ? err.message : "unknown read error"}`);
     }
   }
 
   async function handleCompareDirectories() {
+    const token = ++intent.current;
+    setSelectedExampleId("");
     setIsBusy(true);
     setErrorMsg(null);
     setActiveReview(null);
@@ -217,6 +226,7 @@ export default function DesignReviewWorkbench() {
         }),
       });
       const data = await res.json();
+      if (intent.current !== token) return;
       if (!res.ok || !data?.ok || !data.review) {
         setErrorMsg(data?.error || "Directory comparison failed.");
         return;
@@ -229,9 +239,10 @@ export default function DesignReviewWorkbench() {
         typeof data.html === "string" ? data.html : undefined
       );
     } catch (err) {
+      if (intent.current !== token) return;
       setErrorMsg(err instanceof Error ? err.message : "Network error while comparing build directories.");
     } finally {
-      setIsBusy(false);
+      if (intent.current === token) setIsBusy(false);
     }
   }
 
@@ -243,7 +254,7 @@ export default function DesignReviewWorkbench() {
       header={{
         title: "Compare revisions",
         description:
-          "Authoritative FPGA design-change review using native Yosys + nextpnr-ecp5 build reports, clock targets, and project reserves.",
+          "Check clock targets and resource reserves against the original Yosys and nextpnr reports.",
         icon: GitCompareArrows,
       }}
     >
@@ -255,7 +266,7 @@ export default function DesignReviewWorkbench() {
           className={modeTab === "fpga" ? "rtl-tab-active" : ""}
           onClick={() => setModeTab("fpga")}
         >
-          FPGA Build Revision Review (Primary)
+          FPGA builds
         </button>
         <button
           type="button"
@@ -264,7 +275,7 @@ export default function DesignReviewWorkbench() {
           className={modeTab === "legacy-predict" ? "rtl-tab-active" : ""}
           onClick={() => setModeTab("legacy-predict")}
         >
-          Single-RTL Exploration Runs (/predict)
+          RTL estimates
         </button>
       </div>
 
@@ -275,7 +286,7 @@ export default function DesignReviewWorkbench() {
           <section className="rtl-panel rtl-detail" aria-label="Load or compare FPGA builds">
             <div className="rtl-review-toolbar">
               <label>
-                Bundled ECP5 case study
+                Example builds
                 <select
                   aria-label="Bundled ECP5 case study"
                   value={selectedExampleId}
@@ -298,7 +309,12 @@ export default function DesignReviewWorkbench() {
                     value=""
                     onChange={(e) => {
                       const entry = history.find((item) => item.id === e.target.value);
-                      if (entry) commitReview(entry.review, entry.sourceLabel, false);
+                      if (entry) {
+                        intent.current++;
+                        setIsBusy(false);
+                        setSelectedExampleId("");
+                        commitReview(entry.review, entry.sourceLabel, false);
+                      }
                     }}
                   >
                     <option value="">Choose saved review…</option>
@@ -398,7 +414,7 @@ export default function DesignReviewWorkbench() {
               </details>
             ) : publicDemoMode ? (
               <p className="rtl-muted-note" style={{ marginTop: 10 }}>
-                Public demo boundary: inspect curated ECP5 examples or import a local <code>review.json</code> bundle. Filesystem directory comparison runs on local developer workstations via <code>rtl-review</code>.
+                Explore the ECP5 examples or import a <code>review.json</code> file. To compare directories locally, use <code>rtl-review</code>.
               </p>
             ) : null}
           </section>
@@ -412,7 +428,7 @@ export default function DesignReviewWorkbench() {
 
           {!activeReview && !errorMsg && (
             <section className="rtl-panel rtl-detail">
-              <p>Import a generated <code>review.json</code> bundle or choose a bundled ECP5 case study above.</p>
+              {isBusy ? <p role="status">Comparing local builds…</p> : <p>Import a generated <code>review.json</code> bundle or choose a bundled ECP5 case study above.</p>}
             </section>
           )}
 
@@ -421,6 +437,8 @@ export default function DesignReviewWorkbench() {
               {/* First-screen engineering decision banner answering the 4 required questions */}
               <section
                 className={`rtl-panel rtl-detail rtl-verdict-banner rtl-verdict-${activeReview.decision.verdict.toLowerCase()}`}
+                key={activeSourceLabel}
+                aria-live="polite"
                 aria-label="Engineering decision summary"
               >
                 <div className="rtl-verdict-header">
