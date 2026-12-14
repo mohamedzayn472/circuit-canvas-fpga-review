@@ -11,7 +11,13 @@ FPGA Build Review compares the native build reports for two revisions of an FPGA
 | FPGA revision review | Compare two Lattice ECP5 builds against a YAML or JSON policy. Review the decision in the dashboard or export JSON, Markdown, and offline HTML. |
 | RTL estimation | Explore a generic ASIC cell estimate, the features that drive it, and Yosys synthesis evidence when available. |
 
-The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6BG381C`. The depth-512 build reports 123.32 MHz against a 100 MHz clock requirement and leaves 55 of 56 block RAMs available. The oversized design leaves 40 available where the project requires 44, so the review rejects it. Hosted PR review and physical-board validation are pending.
+The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6BG381C`. The depth-512 build reports 123.32 MHz against a 100 MHz clock requirement and leaves 55 of 56 block RAMs available. The oversized design leaves 40 available where the project requires 44, so the review rejects it. [Hosted PR testing](https://github.com/mohamedzayn472/circuit-canvas-fpga-review/pull/3) exercised PASS, FAIL and INCOMPLETE outcomes. Physical-board validation remains pending.
+
+## Try the public dashboard
+
+[Open FPGA Build Review](https://aichd-rtl-gate-dashboard.onrender.com/) and compare the two FIFO examples. You can also open a `review.json` file up to 8 MiB in your browser. The dashboard checks report consistency, but it cannot independently authenticate the imported build or commit. Verify the original CI artifacts before making a release decision.
+
+The public estimator runs only the bundled 4-bit adder on the generic ASIC target. Use a trusted local checkout for custom RTL, other synthesis targets and build-directory comparisons.
 
 ## Quick Start: Compare Two FPGA Builds (PowerShell)
 

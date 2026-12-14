@@ -273,11 +273,42 @@ export function parseDesignReviewJson(raw: unknown): { ok: true; review: DesignR
   const fail = checks.filter(c => c.status === "FAIL").length;
   const incomplete = checks.filter(c => ["INCOMPLETE", "NOT_COMPARABLE"].includes(c.status)).length;
   const counts = decision.summary_counts;
+  const checkIds = new Set(checks.map(c => c.id));
+  const byResource = new Map(resources.map(row => [row.resource_id, row]));
+  const byClock = new Map(clocks.map(row => [row.clock_name, row]));
+  if (checkIds.size !== checks.length || byResource.size !== resources.length || byClock.size !== clocks.length) {
+    return invalid("Duplicate check, clock or resource identifiers make the report ambiguous.");
+  }
   const verdict = fail ? "FAIL" : incomplete ? "INCOMPLETE" : "PASS";
   if (decision.verdict !== verdict || decision.exit_code !== ({PASS:0, FAIL:2, INCOMPLETE:3})[verdict] ||
       counts.pass !== pass || counts.fail !== fail || counts.incomplete_or_uncomparable !== incomplete ||
       counts.advisories !== advisories.length) {
     return invalid("Verdict, exit code or summary counts disagree with the requirement checks.");
+  }
+  if (verdict === "PASS") {
+    for (const side of ["base", "candidate"] as const) {
+      const build = builds[side];
+      if (!checkIds.has("build_readiness:" + side) || build.build_completed !== true || build.report_valid !== true) {
+        return invalid("Missing evidence for the " + side + " build.");
+      }
+      if (decision.revision_verified === true) {
+        const expected = side === "base" ? decision.expected_base_commit : decision.expected_candidate_commit;
+        if (typeof expected !== "string" || !/^[a-f0-9]{40}$/i.test(expected) ||
+            build.provenance?.git_commit_sha !== expected || build.provenance.git_dirty_inputs !== false) {
+          return invalid("Revision metadata does not match the " + side + " build.");
+        }
+      }
+    }
+    for (const check of checks) {
+      if (check.id.startsWith("clock_timing:") &&
+          byClock.get(check.id.slice("clock_timing:".length))?.status !== "PASS") {
+        return invalid("Required clock evidence is missing or inconsistent.");
+      }
+      if (check.id.startsWith("project_reserve:") &&
+          byResource.get(check.id.slice("project_reserve:".length))?.status !== "PASS") {
+        return invalid("Required resource evidence is missing or inconsistent.");
+      }
+    }
   }
   if (verdict === "PASS" && (!pass || !resources.length ||
       (decision.review_mode === "revision_verified" && decision.revision_verified !== true) ||
