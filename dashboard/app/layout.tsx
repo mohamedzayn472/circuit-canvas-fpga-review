@@ -1,5 +1,6 @@
 import "./globals.css";
 import "./workbench.css";
+import "./studio.css";
 import { Metadata } from "next";
 import WorkbenchShell from "@/components/workbench-shell";
 

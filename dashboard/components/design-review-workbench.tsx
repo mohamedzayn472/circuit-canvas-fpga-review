@@ -126,20 +126,16 @@ export default function DesignReviewWorkbench() {
               return;
             }
           }
-          if (saved.length > 0 && !reviewIdParam) {
-            // Prefer bundled verified default first if history has stale items, or restore latest
-            const firstEx = data.examples[0];
-            if (firstEx) {
-              setSelectedExampleId(firstEx.id);
-              setActiveReview(firstEx.review);
-              setActiveSourceLabel(firstEx.label);
-              return;
-            }
-          }
-          if (data.examples[0]) {
-            setSelectedExampleId(data.examples[0].id);
-            setActiveReview(data.examples[0].review);
-            setActiveSourceLabel(data.examples[0].label);
+          const requested = params.get("example");
+          const example = requested
+            ? data.examples.find((item: ExampleCaseItem) => item.id === requested)
+            : data.examples[0];
+          if (example) {
+            setSelectedExampleId(example.id);
+            setActiveReview(example.review);
+            setActiveSourceLabel(example.label);
+          } else if (requested) {
+            setErrorMsg("This example is unavailable. Choose another report.");
           }
         }
       })
@@ -154,6 +150,7 @@ export default function DesignReviewWorkbench() {
   function commitReview(review: DesignReviewDocument, label: string, persistHistory = true, md?: string, htmlStr?: string) {
     setErrorMsg(null);
     setActiveReview(review);
+    if (persistHistory || label.startsWith("Imported:")) setSelectedExampleId("");
     setActiveSourceLabel(label);
     setActiveMarkdown(md ?? renderReviewMarkdownClient(review));
     setActiveHtml(htmlStr ?? "");
@@ -180,6 +177,7 @@ export default function DesignReviewWorkbench() {
     if (!file) return;
     // Clear any previous green/active review BEFORE validating new input so stale PASS never persists
     setActiveReview(null);
+    setSelectedExampleId("");
     setActiveSourceLabel("");
     setActiveMarkdown("");
     setActiveHtml("");
@@ -243,7 +241,7 @@ export default function DesignReviewWorkbench() {
       header={{
         title: "Compare revisions",
         description:
-          "Authoritative FPGA design-change review using native Yosys + nextpnr-ecp5 build reports, clock targets, and project reserves.",
+          "Check clock targets and resource reserves against the original Yosys and nextpnr reports.",
         icon: GitCompareArrows,
       }}
     >
@@ -255,7 +253,7 @@ export default function DesignReviewWorkbench() {
           className={modeTab === "fpga" ? "rtl-tab-active" : ""}
           onClick={() => setModeTab("fpga")}
         >
-          FPGA Build Revision Review (Primary)
+          FPGA builds
         </button>
         <button
           type="button"
@@ -264,7 +262,7 @@ export default function DesignReviewWorkbench() {
           className={modeTab === "legacy-predict" ? "rtl-tab-active" : ""}
           onClick={() => setModeTab("legacy-predict")}
         >
-          Single-RTL Exploration Runs (/predict)
+          RTL estimates
         </button>
       </div>
 
@@ -275,7 +273,7 @@ export default function DesignReviewWorkbench() {
           <section className="rtl-panel rtl-detail" aria-label="Load or compare FPGA builds">
             <div className="rtl-review-toolbar">
               <label>
-                Bundled ECP5 case study
+                Example builds
                 <select
                   aria-label="Bundled ECP5 case study"
                   value={selectedExampleId}

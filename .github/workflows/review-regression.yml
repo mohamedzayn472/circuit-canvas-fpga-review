@@ -50,3 +50,26 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: node node_modules/typescript/bin/tsc --noEmit --incremental false
+      - name: Build the public dashboard
+        run: npm run build
+        env:
+          AICHD_PUBLIC_DEMO: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Exercise desktop, tablet and mobile reviews
+        env:
+          AICHD_PUBLIC_DEMO: "1"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui-tools" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          export NODE_PATH="$RUNNER_TEMP/ui-tools/node_modules"
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/health
+          node e2e/review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard-screens
+          path: dashboard/screens/
+          if-no-files-found: ignore
+          retention-days: 7
