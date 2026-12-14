@@ -73,3 +73,22 @@ jobs:
           path: dashboard/screens/
           if-no-files-found: ignore
           retention-days: 7
+
+  public-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the exact Dockerfile used by Render
+        run: |
+          docker build --progress=plain -t fpga-public .
+          docker run --name review -d -p 127.0.0.1:3010:3000 fpga-public
+          trap 'docker logs --tail 30 review; docker stop review' EXIT
+          url=http://127.0.0.1:3010
+          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS "$url/api/health"
+          curl -fsS "$url/api/health?deep=1" | jq -e '.ready == true and .yosys_available and .iverilog_available'
+          curl -fsS "$url/api/reviews/examples" | jq -e '.publicDemoMode and (.localDirCompareEnabled == false) and ([.examples[].review.decision.verdict] | sort == ["FAIL","PASS"])'
+          curl -fsS "$url/" -o /tmp/fpga-home.html
+          grep -q "Compare FPGA builds" /tmp/fpga-home.html
