@@ -8,6 +8,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$env:NEXT_TELEMETRY_DISABLED = "1"
+$env:npm_config_offline = "true"
 
 foreach ($arg in $ExtraArgs) {
   if ($arg -eq "--rebuild") { $Rebuild = $true }
@@ -26,8 +28,8 @@ $WorkspaceId = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.En
 function Test-PortInUse {
   param([int]$Port)
   try {
-    $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-    if ($conns) { return $true }
+    $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    return ($listeners.Port -contains $Port)
   } catch {}
   try {
     $client = New-Object System.Net.Sockets.TcpClient
@@ -127,7 +129,7 @@ Push-Location $DashDir
 try {
   $needsBuild = Test-BuildStale
   if ($needsBuild) {
-    Write-Output "Building updated AICHD Circuit Canvas dashboard..."
+    Write-Output "Building FPGA Build Review..."
     Stop-OwnedServer
     $prevPref = $ErrorActionPreference
     $ErrorActionPreference = "Continue"

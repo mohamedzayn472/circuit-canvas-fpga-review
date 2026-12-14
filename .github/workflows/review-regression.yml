@@ -67,6 +67,7 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/health
           node e2e/review.cjs
+          node e2e/local-review.mjs 3000
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,6 +75,48 @@ jobs:
           path: dashboard/screens/
           if-no-files-found: ignore
           retention-days: 7
+
+  local-workstation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the same OSS CAD Suite release as FPGA Design-Change Review
+        run: |
+          curl -fsSL --retry 4 --retry-all-errors \
+            https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-03-02/oss-cad-suite-linux-x64-20260302.tgz \
+            -o "$RUNNER_TEMP/cad.tgz"
+          tar -xzf "$RUNNER_TEMP/cad.tgz" -C "$HOME"
+          echo "$HOME/oss-cad-suite/bin" >> "$GITHUB_PATH"
+          python -m pip install pytest pyyaml
+      - name: Build synthetic designs with the native FPGA tools
+        run: |
+          yosys -V
+          nextpnr-ecp5 --version
+          python -m pytest -q -rs rtl_gate_estimator/tests/test_project_sources.py rtl_gate_estimator/tests/test_local_review.py
+      - name: Exercise the local production server and source editors
+        working-directory: dashboard
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm install --prefix "$RUNNER_TEMP/ui-tools" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          export NODE_PATH="$RUNNER_TEMP/ui-tools/node_modules"
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/reviews/examples -o /dev/null
+          node e2e/local-review.mjs 3000
+          node e2e/local-editor.mjs
 
   public-image:
     runs-on: ubuntu-24.04

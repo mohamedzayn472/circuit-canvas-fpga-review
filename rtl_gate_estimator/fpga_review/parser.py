@@ -521,6 +521,8 @@ def parse_build_artifact(
     dirty_inputs = meta.get("git_dirty_inputs")
 
     provenance = {
+        "has_storage": meta.get("has_storage"),
+        "frontend": meta.get("frontend"),
         "target_id": meta.get("target_id"),
         "build_spec_sha256": meta.get("build_spec_sha256"),
         "revision": meta.get("revision") or meta.get("git_sha") or "unrecorded",

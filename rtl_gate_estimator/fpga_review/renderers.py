@@ -110,7 +110,9 @@ def render_markdown(review: Dict[str, Any]) -> str:
     for r in review.get("resources") or []:
         avail = _fmt_num(r.get("candidate_available"))
         rem = _fmt_num(r.get("remaining"))
-        res_req = f"min reserve {r['project_min_reserve']:,}" if r.get("project_min_reserve") is not None else "no reserve rule"
+        res_req = ", ".join(f"{label} {r[key]:,}" for key, label in (
+            ("project_min_reserve", "min reserve"), ("project_max_used", "max used")
+        ) if r.get(key) is not None) or "device limit only"
         lines.append(
             f"| `{r.get('resource_id')}` | {_fmt_num(r.get('base_used'))} | {_fmt_num(r.get('candidate_used'))} | "
             f"{r.get('delta_display', 'Unavailable')} | {avail} | {rem} remaining ({res_req}) | {_badge_text(str(r.get('status')))} |"

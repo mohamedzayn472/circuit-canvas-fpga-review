@@ -15,6 +15,8 @@ import {
   XCircle,
 } from "lucide-react";
 import DashboardPageLayout from "@/components/dashboard/layout";
+import RtlSourcePair, { type BuildInput } from "@/components/rtl-source-pair";
+import AnalysisResult, { TimingPaths, type Analysis } from "@/components/rtl-analysis";
 import SavedRuns from "@/components/saved-runs";
 import {
   parseDesignReviewJson,
@@ -67,7 +69,7 @@ function fmtNum(val: number | null | undefined, suffix = ""): string {
   return `${Number.isInteger(val) ? val.toLocaleString() : val.toFixed(2)}${suffix}`;
 }
 
-function triggerDownload(filename: string, content: string, mime: string) {
+function triggerDownload(filename: string, content: BlobPart, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -85,10 +87,13 @@ export default function DesignReviewWorkbench() {
   const [activeSourceLabel, setActiveSourceLabel] = useState<string>("");
   const [activeMarkdown, setActiveMarkdown] = useState<string>("");
   const [activeHtml, setActiveHtml] = useState<string>("");
+  const [evidence, setEvidence] = useState<string>("");
+  const [analysis, setAnalysis] = useState<Analysis|null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [localDirCompareEnabled, setLocalDirCompareEnabled] = useState<boolean>(false);
   const [publicDemoMode, setPublicDemoMode] = useState<boolean>(false);
+  const [fromSource, setFromSource] = useState(false);
   const [modeTab, setModeTab] = useState<"fpga" | "legacy-predict">("fpga");
 
   const [baseDirInput, setBaseDirInput] = useState("examples/streaming_daq/builds/rev_a_fifo16");
@@ -133,6 +138,10 @@ export default function DesignReviewWorkbench() {
             return;
           }
           const requested = params.get("example");
+          if (data.localDirCompareEnabled && !requested && !legacyCompare) {
+            setFromSource(true);
+            return;
+          }
           const example = requested
             ? data.examples.find((item: ExampleCaseItem) => item.id === requested)
             : data.examples[0];
@@ -209,8 +218,22 @@ export default function DesignReviewWorkbench() {
     }
   }
 
-  async function handleCompareDirectories() {
+  function resetReport() {
+    intent.current++;
+    setAnalysis(null);
+    setEvidence("");
+    setSelectedExampleId("");
+    setActiveReview(null);
+    setActiveMarkdown("");
+    setActiveHtml("");
+    setActiveSourceLabel("");
+    setErrorMsg(null);
+  }
+
+  async function handleCompareDirectories(input?: BuildInput) {
     const token = ++intent.current;
+    setAnalysis(null);
+    setEvidence("");
     setSelectedExampleId("");
     setIsBusy(true);
     setErrorMsg(null);
@@ -219,10 +242,10 @@ export default function DesignReviewWorkbench() {
     setActiveHtml("");
 
     try {
-      const res = await fetch("/api/reviews/compare", {
+      const res = await fetch(input ? "/api/reviews/build" : "/api/reviews/compare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(input ?? {
           mode: "compare_dirs",
           baseDir: baseDirInput,
           candidateDir: candDirInput,
@@ -231,13 +254,20 @@ export default function DesignReviewWorkbench() {
       });
       const data = await res.json();
       if (intent.current !== token) return;
-      if (!res.ok || !data?.ok || !data.review) {
-        setErrorMsg(data?.error || "Directory comparison failed.");
+      if (input?.mode==="single" && res.ok && data?.ok && data.analysis) {
+        setAnalysis(data.analysis);
+        setEvidence(data.evidence ?? "");
         return;
       }
+      if (!res.ok || !data?.ok || !data.review) {
+        setErrorMsg(data?.error || "Comparison failed.");
+        return;
+      }
+      if (input) setEvidence(data.evidence ?? "");
       commitReview(
         data.review as DesignReviewDocument,
-        `${candDirInput.split("/").pop()} vs ${baseDirInput.split("/").pop()}`,
+        input ? `${data.review.project.name} · ${input.part}` :
+          `${candDirInput.split("/").pop()} vs ${baseDirInput.split("/").pop()}`,
         true,
         typeof data.markdown === "string" ? data.markdown : undefined,
         typeof data.html === "string" ? data.html : undefined
@@ -258,23 +288,33 @@ export default function DesignReviewWorkbench() {
       header={{
         title: "Compare revisions",
         description:
-          "Check clock targets and resource reserves against the original Yosys and nextpnr reports.",
+          localDirCompareEnabled ? "Analyze a design or compare two revisions using local Yosys and nextpnr." :
+            "Check clock targets and resource reserves against the original Yosys and nextpnr reports.",
         icon: GitCompareArrows,
       }}
     >
       <div className="rtl-tab-strip" role="tablist" aria-label="Comparison workflows">
+        {localDirCompareEnabled && <button type="button" role="tab"
+          disabled={isBusy}
+          aria-selected={modeTab === "fpga" && fromSource}
+          className={modeTab === "fpga" && fromSource ? "rtl-tab-active" : ""}
+          onClick={()=>{if (!fromSource) resetReport(); setModeTab("fpga"); setFromSource(true);}}>
+          Build from RTL
+        </button>}
         <button
           type="button"
           role="tab"
-          aria-selected={modeTab === "fpga"}
-          className={modeTab === "fpga" ? "rtl-tab-active" : ""}
-          onClick={() => setModeTab("fpga")}
+          disabled={isBusy}
+          aria-selected={modeTab === "fpga" && !fromSource}
+          className={modeTab === "fpga" && !fromSource ? "rtl-tab-active" : ""}
+          onClick={() => {if (fromSource) resetReport(); setModeTab("fpga"); setFromSource(false);}}
         >
-          FPGA builds
+          {localDirCompareEnabled ? "Existing reports" : "FPGA builds"}
         </button>
         <button
           type="button"
           role="tab"
+          disabled={isBusy}
           aria-selected={modeTab === "legacy-predict"}
           className={modeTab === "legacy-predict" ? "rtl-tab-active" : ""}
           onClick={() => setModeTab("legacy-predict")}
@@ -283,13 +323,17 @@ export default function DesignReviewWorkbench() {
         </button>
       </div>
 
+      {localDirCompareEnabled && <div hidden={!fromSource || modeTab !== "fpga"}>
+        <RtlSourcePair busy={isBusy && fromSource} reset={resetReport} run={handleCompareDirectories}/>
+      </div>}
+
       {modeTab === "legacy-predict" ? (
         <SavedRuns compare embedded />
       ) : (
         <>
-          <section className="rtl-panel rtl-detail" aria-label="Load or compare FPGA builds">
+          {(!fromSource || activeReview) && <section className="rtl-panel rtl-detail" aria-label="Load or compare FPGA builds">
             <div className="rtl-review-toolbar">
-              <label>
+              {!fromSource && <label>
                 Example builds
                 <select
                   aria-label="Bundled ECP5 case study"
@@ -303,9 +347,9 @@ export default function DesignReviewWorkbench() {
                     </option>
                   ))}
                 </select>
-              </label>
+              </label>}
 
-              {history.length > 0 && (
+              {!fromSource && history.length > 0 && (
                 <label>
                   Reopen saved review ({history.length})
                   <select
@@ -332,7 +376,7 @@ export default function DesignReviewWorkbench() {
               )}
 
               <div className="rtl-toolbar-actions">
-                <input
+                {!fromSource && <><input
                   ref={fileInputRef}
                   type="file"
                   accept=".json,application/json"
@@ -345,9 +389,13 @@ export default function DesignReviewWorkbench() {
                 />
                 <button type="button" onClick={() => fileInputRef.current?.click()}>
                   <Upload size={14} aria-hidden="true" /> Import review.json
-                </button>
+                </button></>}
                 {activeReview && (
                   <>
+                    {fromSource && (evidence ? <button type="button" onClick={() =>
+                      triggerDownload("fpga-evidence.zip", Uint8Array.from(atob(evidence), c=>c.charCodeAt(0)), "application/zip")}>
+                      <Download size={14} aria-hidden="true"/> Evidence ZIP
+                    </button> : <span>Evidence archive exceeds 8 MiB. Download individual reports below.</span>)}
                     <button
                       type="button"
                       onClick={() =>
@@ -385,7 +433,7 @@ export default function DesignReviewWorkbench() {
               </div>
             </div>
 
-            {localDirCompareEnabled ? (
+            {localDirCompareEnabled && !fromSource ? (
               <details className="rtl-expando" style={{ marginTop: 10 }}>
                 <summary>
                   <FolderGit2 size={14} aria-hidden="true" style={{ display: "inline", marginRight: 6 }} />
@@ -421,18 +469,21 @@ export default function DesignReviewWorkbench() {
                 Explore the ECP5 examples or import a <code>review.json</code> file. To compare directories locally, use <code>rtl-review</code>.
               </p>
             ) : null}
-          </section>
+          </section>}
 
           {errorMsg && (
             <section className="rtl-panel rtl-diagnostics-error rtl-detail" role="alert">
-              <h2>Review Input Error — Previous Verdict Cleared</h2>
+              <h2>{fromSource ? "Build could not complete" : "Review input error"}</h2>
               <p>{errorMsg}</p>
             </section>
           )}
 
-          {!activeReview && !errorMsg && (
+          {fromSource && analysis && <AnalysisResult result={analysis}
+            saveJson={()=>triggerDownload("analysis.json",JSON.stringify(analysis,null,2),"application/json")}
+            saveEvidence={evidence?()=>triggerDownload("fpga-evidence.zip",Uint8Array.from(atob(evidence),c=>c.charCodeAt(0)),"application/zip"):undefined}/>}
+          {!activeReview && !errorMsg && (!fromSource || isBusy) && (
             <section className="rtl-panel rtl-detail">
-              {isBusy ? <p role="status">Comparing local builds…</p> : <p>Import a generated <code>review.json</code> bundle or choose a bundled ECP5 case study above.</p>}
+              {isBusy ? <p role="status">{fromSource ? "Elaborating RTL, synthesizing and routing locally…" : "Comparing local builds…"}</p> : <p>Import a generated <code>review.json</code> bundle or choose a bundled ECP5 case study above.</p>}
             </section>
           )}
 
@@ -560,12 +611,12 @@ export default function DesignReviewWorkbench() {
                         <th scope="col">Candidate Used</th>
                         <th scope="col">Delta</th>
                         <th scope="col">Device Capacity</th>
-                        <th scope="col">Remaining (Reserve Rule)</th>
+                        <th scope="col">Remaining / limits</th>
                         <th scope="col">Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {activeReview.resources.filter((r) => r.base_used !== 0 || r.candidate_used !== 0 || r.project_min_reserve !== null || r.status !== "PASS").map((r) => (
+                      {activeReview.resources.filter((r) => r.base_used !== 0 || r.candidate_used !== 0 || r.project_min_reserve != null || r.project_max_used != null || r.status !== "PASS").map((r) => (
                         <tr key={r.resource_id}>
                           <th scope="row">
                             {r.resource_id}
@@ -577,7 +628,8 @@ export default function DesignReviewWorkbench() {
                           <td>{fmtNum(r.candidate_available)}</td>
                           <td>
                             {fmtNum(r.remaining)}
-                            {r.project_min_reserve !== null && <small>min reserve: {r.project_min_reserve.toLocaleString()}</small>}
+                            {r.project_min_reserve != null && <small>min reserve: {r.project_min_reserve.toLocaleString()}</small>}
+                            {r.project_max_used != null && <small>max used: {r.project_max_used.toLocaleString()}</small>}
                           </td>
                           <td><StatusBadge status={r.status} /></td>
                         </tr>
@@ -587,6 +639,7 @@ export default function DesignReviewWorkbench() {
                 </div>
               </section>
 
+              <TimingPaths paths={activeReview.critical_paths?.candidate}/>
               {/* Per-Clock Timing Table */}
               <section className="rtl-panel">
                 <div className="rtl-panel-title">
@@ -608,7 +661,7 @@ export default function DesignReviewWorkbench() {
                     <tbody>
                       {activeReview.clocks.length === 0 ? (
                         <tr>
-                          <td colSpan={7}>No routed clock timing rows present in report (check Incomplete notices above).</td>
+                          <td colSpan={7}>{activeReview.checks.some(c=>c.code==="RESOURCE_ONLY") ? "Combinational design. Clock timing does not apply." : "No routed clock timing available. Check the requirement details above."}</td>
                         </tr>
                       ) : (
                         activeReview.clocks.map((clk) => (
