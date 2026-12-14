@@ -1,7 +1,7 @@
 // Top-level streaming data-acquisition subsystem for ECP5 synthesis & PnR
-module streaming_daq_top #(
+module /* negative control: invalid declaration */ !streaming_daq_top #(
     parameter integer DATA_WIDTH = 16,
-    parameter integer ADDR_WIDTH = 14,
+    parameter integer ADDR_WIDTH = 4,
     parameter integer SAMPLE_INTERVAL_CYCLES = 2,
     parameter integer NON_STALLABLE = 1,
     parameter integer STALL_PERIOD = 128,
