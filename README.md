@@ -4,12 +4,31 @@
   <p><strong>Review hardware changes with measurable evidence.</strong></p>
 </div>
 
-FPGA Build Review compares the native build reports for two revisions of an FPGA design. It shows how a change affects routed clock performance, device utilization, and the resources reserved for the rest of the project.
+FPGA Build Review runs Yosys and nextpnr locally to measure how a design fits a Lattice ECP5 FPGA. Analyze one RTL project, compare two revisions, or review reports from existing builds.
+
+## Start with your own RTL
+
+On Windows, install Node.js 22, Python with PyYAML and OSS CAD Suite with Yosys and nextpnr-ecp5. Install the dashboard dependencies once from the repository root.
+
+```powershell
+python -m pip install pyyaml
+npm.cmd ci --prefix dashboard
+.\Open_Dashboard.bat
+```
+
+1. Open **Compare** and choose **Build from RTL**. Use trusted sources only. The synthesis tools run on your machine.
+2. Select **Analyze one design** and paste Verilog or SystemVerilog, select files or load a folder. Leave **Top module** blank for automatic selection when the project has one root.
+3. Choose a device and clock target, then run **Analyze design**. Inspect timing, resource usage and critical paths. Download the analysis and evidence ZIP.
+4. To try a comparison, select **Load 8 → 16-bit counter** and **Build and compare**. The flip-flop count should change from 8 to 16. A limit of 12 makes the candidate fail the resource check.
+
+Read the [local workstation guide](docs/local-rtl-review.md) for supported inputs, multi-clock designs, memory files, parameters, limits and troubleshooting. A passing review covers the measured requirements only. Functional verification and board testing are separate steps.
+
+## Other workflows
 
 | Workflow | What you get |
 | --- | --- |
 | FPGA revision review | Compare two Lattice ECP5 builds against a YAML or JSON policy. Review the decision in the dashboard or export JSON, Markdown, and offline HTML. |
-| RTL estimation | Explore a generic ASIC cell estimate, the features that drive it, and Yosys synthesis evidence when available. |
+| Legacy RTL estimation | Explore a generic ASIC cell estimate, the features that drive it, and Yosys synthesis evidence when available. |
 
 The included FIFO example uses routed reports for the Lattice ECP5 `LFE5U-25F-6BG381C`. The depth-512 build reports 123.32 MHz against a 100 MHz clock requirement and leaves 55 of 56 block RAMs available. The oversized design leaves 40 available where the project requires 44, so the review rejects it. [Hosted PR testing](https://github.com/mohamedzayn472/circuit-canvas-fpga-review/pull/3) exercised PASS, FAIL and INCOMPLETE outcomes. Physical-board validation remains pending.
 
@@ -37,7 +56,7 @@ The public estimator runs only the bundled 4-bit adder on the generic ASIC targe
 .\Open_Dashboard.bat
 ```
 
-Documented CLI exit codes: `0` = `PASS` (or `--report-only`), `2` = policy/timing/reserve `FAIL`, `3` = `INCOMPLETE` / invalid / ambiguous / missing-provenance evidence. Local workstation mode runs filesystem directory comparisons, while the Render deployment (`AICHD_PUBLIC_DEMO=1`) exposes curated examples and `review.json` uploads. See [examples/streaming_daq/README.md](examples/streaming_daq/README.md) and [docs/ci_fpga_review.md](docs/ci_fpga_review.md).
+Documented CLI exit codes: `0` = `PASS` (or `--report-only`), `2` = policy/timing/reserve `FAIL`, `3` = `INCOMPLETE` / invalid / ambiguous / missing-provenance evidence. Local workstation mode builds RTL and compares build directories, while the Render deployment (`AICHD_PUBLIC_DEMO=1`) exposes curated examples and `review.json` uploads. See [examples/streaming_daq/README.md](examples/streaming_daq/README.md) and [docs/ci_fpga_review.md](docs/ci_fpga_review.md).
 
 ## RTL estimation reference
 

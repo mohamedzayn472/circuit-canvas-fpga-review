@@ -503,6 +503,28 @@ def compare_builds(
                     "message": f"Baseline and candidate build_spec_sha256 match ('{base_rec_spec[:12]}').",
                 })
 
+    # Recheck the native constraints even on an extracted local evidence bundle.
+    # A recorded LPF alone does not prove that the router applied a clock target.
+    if config.get("strict_routed_domains") is True:
+        required = config.get("clocks") or {}
+        for side, build in (("base", base), ("candidate", cand)):
+            if not build["build_completed"]:
+                continue
+            observed = build["clocks"]
+            problems = []
+            if set(observed) != set(required):
+                problems.append(f"expected {', '.join(required) or 'no clocks'}, "
+                                f"observed {', '.join(observed) or 'no register-to-register paths'}")
+            for name in sorted(observed.keys() & required.keys()):
+                if (observed[name].get("report_constraint_mhz") or 0) + 0.001 < required[name]["target_mhz"]:
+                    problems.append(f"{name} was routed with a weaker constraint than requested")
+            if problems:
+                checks.append({"id":f"domain_coverage:{side}", "category":"timing",
+                               "status":"INCOMPLETE", "code":"UNVERIFIED_CLOCKS",
+                               "message":f"{side}: " + ". ".join(problems) + ". Check clock names and paths."})
+        if base["provenance"].get("frontend") != cand["provenance"].get("frontend"):
+            comparability_issues.append("The revisions used different frontends. Select one frontend for both builds.")
+
     for key, message in (evidence_errors or {}).items():
         checks.append({
             "id": f"ci_evidence:{key}",
@@ -767,7 +789,9 @@ def compare_builds(
                     "category": "project_reserve",
                     "status": "PASS",
                     "code": "RESERVE_OK",
-                    "message": f"{res_id}: {c_used}/{c_avail} used, {remaining} remaining >= reserve requirement.",
+                    "message": (f"{res_id}: {c_used}/{c_avail} used, {remaining} remaining."
+                                + (f" Maximum used: {max_used_allowed}." if max_used_allowed is not None else "")
+                                + (f" Minimum reserve: {min_reserve_req}." if min_reserve_req is not None else "")),
                 })
             else:
                 row_status = "PASS"
@@ -827,7 +851,13 @@ def compare_builds(
             all_clk_names.append(c_name)
 
     clock_rows: List[Dict[str, Any]] = []
-    if not req_clocks and not cand["clocks"]:
+    combinational = (config.get("resource_only") is True and not req_clocks and
+                     all(not b["clocks"] and b["provenance"].get("has_storage") is False
+                         and b["build_completed"] and b["report_valid"] for b in (base, cand)))
+    if combinational:
+        checks.append({"id": "combinational_resources", "category": "resource", "status": "PASS",
+                       "code": "RESOURCE_ONLY", "message": "Combinational resource review only. No clock timing checked."})
+    elif not req_clocks and not cand["clocks"]:
         checks.append({
             "id": "clock_timing:constraints",
             "category": "timing",
@@ -958,6 +988,8 @@ def compare_builds(
         overall_verdict = "PASS"
         exit_code = 0
         headline = f"PASS — candidate fits {target_part}, meets clock targets, and respects project reserves"
+        if combinational:
+            headline = f"PASS - combinational resource limits met on {target_part}. No timing requirement evaluated."
 
     # Identify largest relevant change for first-screen answer
     ranked_changes = [

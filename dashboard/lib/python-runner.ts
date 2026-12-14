@@ -92,3 +92,17 @@ export async function runPythonModule(
 export function resetCachedPythonInterpreter() {
   cachedPythonExecutable = null;
 }
+
+// The FPGA workflow needs PyYAML but does not depend on the estimator's ML stack.
+export async function resolveReviewPython(rootDir: string): Promise<string> {
+  for (const executable of getPythonCandidates(rootDir)) {
+    if (path.isAbsolute(executable) && !fs.existsSync(executable)) continue;
+    try {
+      const { stdout } = await execFilePromise(executable, ["-c", "import yaml; print('FPGA_READY')"], {
+        windowsHide: true, timeout: 5000,
+      });
+      if (stdout.includes("FPGA_READY")) return executable;
+    } catch { /* Try the next installed interpreter. */ }
+  }
+  throw new Error("FPGA review requires a Python interpreter with PyYAML. Set AICHD_PYTHON_BIN.");
+}

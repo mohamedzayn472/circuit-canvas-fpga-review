@@ -193,6 +193,11 @@ def run_ecp5_build(
     allow_unconstrained_io: bool = True,
     pack_bitstream: bool = True,
     stop_after_synth: bool = False,
+    stage_timeout: Optional[int] = None,
+    source_snapshot: bool = False,
+    prepared_rtlil: Optional[Path] = None,
+    frequency_mhz: Optional[float] = None,
+    out_of_context: bool = False,
 ) -> Dict[str, Any]:
     """Run Yosys + nextpnr-ecp5 + ecppack into out_dir and write build_meta.json."""
     out = Path(out_dir).resolve()
@@ -207,6 +212,10 @@ def run_ecp5_build(
         raise FileNotFoundError(f"LPF constraints file not found: {lpf_src}")
 
     env = _oss_cad_env()
+    if source_snapshot:
+        # ABC cannot reliably parse special characters in Windows' system temp path.
+        # Each local build already owns its cwd, including its scratch files.
+        env.update(TMP=".", TEMP=".", TMPDIR=".")
     yosys_bin = resolve_fpga_tool("yosys", "AICHD_YOSYS_BIN")
     nextpnr_bin = resolve_fpga_tool("nextpnr-ecp5", "AICHD_NEXTPNR_ECP5_BIN")
     ecppack_bin = resolve_fpga_tool("ecppack", "AICHD_ECPPACK_BIN")
@@ -236,7 +245,9 @@ def run_ecp5_build(
         lpf_sha = hashlib.sha256(local_lpf.read_bytes()).hexdigest()
 
     tracked_inputs = [*rtl_paths, *([lpf_src] if lpf_src else [])]
-    git_info = _get_git_meta(tracked_inputs)
+    # A browser snapshot has no verified connection to the checkout hosting the app.
+    git_info = ({"git_commit_sha": None, "git_branch": None, "git_dirty_inputs": None}
+                if source_snapshot else _get_git_meta(tracked_inputs))
     git_commit_sha = git_info["git_commit_sha"]
     revision_label = revision or git_commit_sha or f"src-{source_digest[:12]}"
     eff_rev = git_commit_sha or revision_label
@@ -250,11 +261,11 @@ def run_ecp5_build(
     cfg_file = out / f"{top_module}.config"
     bit_file = out / f"{top_module}.bit"
 
-    yosys_ver_res = subprocess.run([yosys_bin, "-V"], capture_output=True, text=True, env=env, shell=False)
+    yosys_ver_res = subprocess.run([yosys_bin, "-V"], capture_output=True, text=True, env=env, shell=False, timeout=stage_timeout)
     yosys_version = yosys_ver_res.stdout.strip().splitlines()[0] if yosys_ver_res.stdout else "unknown"
     nextpnr_version = "unknown"
     if nextpnr_bin:
-        nv = subprocess.run([nextpnr_bin, "--version"], capture_output=True, text=True, env=env, shell=False)
+        nv = subprocess.run([nextpnr_bin, "--version"], capture_output=True, text=True, env=env, shell=False, timeout=stage_timeout)
         nv_txt = (nv.stdout or nv.stderr or "").strip()
         nextpnr_version = nv_txt.splitlines()[0] if nv_txt else "unknown"
     ecppack_version = "unavailable"
@@ -296,6 +307,8 @@ def run_ecp5_build(
 
     # Build Yosys script cleanly (separate clean design load for -noflatten stats vs flattened nextpnr JSON)
     def _q(p: Path) -> str:
+        if source_snapshot:
+            return Path(os.path.relpath(p, out)).as_posix()
         return p.resolve().as_posix().replace('"', '\\"')
 
     def_flags = " ".join(f"-D{d}" for d in (defines or []))
@@ -310,20 +323,26 @@ def run_ecp5_build(
             chparam_parts.append(f'-set {k} "{v}"')
     chparam_cmd = f"chparam {' '.join(chparam_parts)} {top_module}; " if chparam_parts else ""
 
+    if prepared_rtlil:
+        # The local project front end has already resolved sources and parameters.
+        read_cmds = f'read_rtlil "{_q(prepared_rtlil)}"'
+        chparam_cmd = ""
     yosys_script = (
         f"{read_cmds}; "
         f"{chparam_cmd}"
         f"hierarchy -check -top {top_module}; "
         f"design -save raw_rtl; "
         f'synth_ecp5 -noflatten -top {top_module}; '
-        f'tee -q -o "{_q(stat_hier)}" stat -json; '
+        f'tee -q -o {stat_hier.name} stat -json; '
         f"design -load raw_rtl; "
         f'synth_ecp5 -top {top_module} -json "{_q(synth_json)}"; '
-        f'tee -q -o "{_q(stat_flat)}" stat -json'
+        f'tee -q -o {stat_flat.name} stat -json'
     )
 
     y_proc = subprocess.run(
         [yosys_bin, "-p", yosys_script],
+        input="",
+        timeout=stage_timeout,
         cwd=out,
         capture_output=True,
         text=True,
@@ -359,6 +378,14 @@ def run_ecp5_build(
         str(int(seed)),
         "--timing-allow-fail",
     ]
+    if frequency_mhz is not None:
+        npnr_cmd.extend(["--freq", str(float(frequency_mhz))])
+    if out_of_context:
+        # nextpnr rejects --textcfg when the design has no physical IO.
+        idx = npnr_cmd.index("--textcfg")
+        npnr_cmd[idx:idx+2] = ["--write", str(out / "block_routed.json")]
+        npnr_cmd.append("--out-of-context")
+        meta["flow_strategy"] += " --out-of-context"
     if local_lpf:
         npnr_cmd.extend(["--lpf", str(local_lpf)])
         if allow_unconstrained_io:
@@ -366,6 +393,8 @@ def run_ecp5_build(
 
     p_proc = subprocess.run(
         npnr_cmd,
+        input="",
+        timeout=stage_timeout,
         cwd=out,
         capture_output=True,
         text=True,
